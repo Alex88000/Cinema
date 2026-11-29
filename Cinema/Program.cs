@@ -34,9 +34,18 @@ namespace Cinema
                 switch (choice)                     //кожен case в один рядок 
                 {
                     case "1":
-                        ShowAllSessions(ids, titles, hallIds, dates, prices, sold, totals, count);
-                        Pause();
-                        break;
+                        {
+                            ShowAllSessions(ids, titles, hallIds, dates, prices, sold, totals, count);
+                            if (count > 0)
+                            {
+                                double revenue = CalculateDayRevenue(prices, sold, count);
+                                double occupancy = CalculateTotalOccupancy(sold, totals, count);
+                                Console.WriteLine($"Касовий збір за день: {revenue:F2} грн");
+                                Console.WriteLine($"Заповненість залів: {occupancy:F1}%");
+                            }
+                            Pause();
+                            break;
+                        }
                     case "2":
                         AddSession(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId);
                         Pause();
@@ -125,7 +134,29 @@ namespace Cinema
             }
             return 100.0 * sold / total;
         }
+        // Сума ціна * продані місця за всіма сеансами. Порожнє сховище дає0.
+        static double CalculateDayRevenue(double[] prices, int[] sold, int count)
+        {
+            double sum = 0;
+            for (int i = 0; i < count; i++)
+            {
+                sum += CalculateRevenue(prices[i], sold[i]);
+            }
+            return sum;
+        }
 
+        // Заповненість у % усього продано /  місць.Порожнє сховище дає 0.
+        static double CalculateTotalOccupancy(int[] sold, int[] totals, int count)
+        {
+            int soldSum = 0;
+            int totalSum = 0;
+            for (int i = 0; i < count; i++)
+            {
+                soldSum += sold[i];
+                totalSum += totals[i];
+            }
+            return CalculateOccupancy(soldSum, totalSum);
+        }
         static double CalculateRevenue(double price, int seats)
         {
             return price * seats;
