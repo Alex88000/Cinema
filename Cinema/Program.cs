@@ -33,10 +33,19 @@ namespace Cinema
 
                 switch (choice)                     //кожен case в один рядок 
                 {
+                    case "1":
+                        ShowAllSessions(ids, titles, hallIds, dates, prices, sold, totals, count);
+                        Pause();
+                        break;
                     case "2":
                         AddSession(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId);
                         Pause();
                         break;
+                    case "3":
+                        FillTestData(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId);
+                        Pause();
+                        break;
+
                     case "4": ShowAbout(); Pause(); break;
                     case "5":
                         {
@@ -70,7 +79,9 @@ namespace Cinema
         static void ShowMenu()
         {
             Console.WriteLine("Кінотеатр");
+            Console.WriteLine("1-показати всі сеанси");
             Console.WriteLine("2-додати сеанс");
+            Console.WriteLine("3-заповнити тестовими даними");
             Console.WriteLine("4-довідка про програму");
             Console.WriteLine("5-вартість квитків");
             Console.WriteLine("6-можлива виручка");
@@ -222,6 +233,49 @@ namespace Cinema
             }
         }
 
+        // Виводить таблицю Перебираємо до count не до Length.
+        static void ShowAllSessions(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                                    double[] prices, int[] sold, int[] totals, int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Записів поки немає.");
+                return;
+            }
+            Console.WriteLine($"{"№",4}{"Фільм",-26}{"Зал",5}{"Дата й час",18}{"Ціна",9}{"Продано",9}{"Місць",7}");
+            Console.WriteLine(new string('-', 78));
+            for (int i = 0; i < count; i++)
+            {
+                string when = dates[i].ToString("dd.MM.yyyy HH:mm");
+                Console.WriteLine($"{ids[i],4}{titles[i],-26}{hallIds[i],5}{when,18}{prices[i],9:F2}{sold[i],9}{totals[i],7}");
+            }
+            Console.WriteLine($"\nЗаписів: {count}.");
+        }
+
+        //6 готових записів без запитань
+        static void FillTestData(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                                 double[] prices, int[] sold, int[] totals,
+                                 int capacity, ref int count, ref int nextId)
+        {
+            if (count + 6 > capacity)
+            {
+                Console.WriteLine("Недостатньо місця для тестових даних.");
+                return;
+            }
+            AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
+                      "Інтерстеллар", 1, new DateTime(2026, 11, 28, 10, 0, 0), 120, 45, 80);
+            AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
+                      "Тіні забутих предків", 2, new DateTime(2026, 11, 28, 12, 30, 0), 100, 60, 100);
+            AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
+                      "Аватар", 3, new DateTime(2026, 11, 28, 15, 0, 0), 150, 120, 120);
+            AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
+                      "Захар Беркут", 1, new DateTime(2026, 11, 28, 18, 0, 0), 140, 30, 80);
+            AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
+                      "Інтерстеллар", 2, new DateTime(2026, 11, 28, 20, 15, 0), 160, 95, 100);
+            AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
+                      "Аватар", 3, new DateTime(2026, 11, 28, 22, 30, 0), 150, 70, 120);
+            Console.WriteLine($"Додано 6 сеансів. Записів: {count}.");
+        }
         //питає доки не отримає число в межах min max
         static double ReadDouble(string prompt, double min, double max)
         {
