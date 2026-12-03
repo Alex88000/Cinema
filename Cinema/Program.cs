@@ -74,7 +74,15 @@ namespace Cinema
                             Pause();
                             break;
                         }
-                    
+                    case "7":
+                        FindByTitle(ids, titles, hallIds, dates, prices, sold, totals, count);
+                        Pause();
+                        break;
+                    case "8":
+                        FindByPrice(ids, titles, hallIds, dates, prices, sold, totals, count);
+                        Pause();
+                        break;
+
                     case "0": running = false; Console.WriteLine("До побачення."); break;
                     default:
                         Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
@@ -94,6 +102,8 @@ namespace Cinema
             Console.WriteLine("4-довідка про програму");
             Console.WriteLine("5-вартість квитків");
             Console.WriteLine("6-можлива виручка");
+            Console.WriteLine("7-пошук за частиною назви");
+            Console.WriteLine("8-пошук за діапазоном ціни");
             Console.WriteLine("0-вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -264,7 +274,22 @@ namespace Cinema
             }
         }
 
-        // Виводить таблицю Перебираємо до count не до Length.
+        //Шапка таблиці сеансів
+        static void PrintTableHeader()
+        {
+            Console.WriteLine($"{"№",4}{"Фільм",-26}{"Зал",5}{"Дата й час",18}{"Ціна",9}{"Продано",9}{"Місць",7}");
+            Console.WriteLine(new string('-', 78));
+        }
+
+        // Один рядок таблиці запис з індексом i
+        static void PrintSessionRow(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                                    double[] prices, int[] sold, int[] totals, int i)
+        {
+            string when = dates[i].ToString("dd.MM.yyyy HH:mm");
+            Console.WriteLine($"{ids[i],4}{titles[i],-26}{hallIds[i],5}{when,18}{prices[i],9:F2}{sold[i],9}{totals[i],7}");
+        }
+
+        // Виводить таблицю.Перебираємо до count, а не до Length.
         static void ShowAllSessions(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
                                     double[] prices, int[] sold, int[] totals, int count)
         {
@@ -273,16 +298,80 @@ namespace Cinema
                 Console.WriteLine("Записів поки немає.");
                 return;
             }
-            Console.WriteLine($"{"№",4}{"Фільм",-26}{"Зал",5}{"Дата й час",18}{"Ціна",9}{"Продано",9}{"Місць",7}");
-            Console.WriteLine(new string('-', 78));
+            PrintTableHeader();
             for (int i = 0; i < count; i++)
             {
-                string when = dates[i].ToString("dd.MM.yyyy HH:mm");
-                Console.WriteLine($"{ids[i],4}{titles[i],-26}{hallIds[i],5}{when,18}{prices[i],9:F2}{sold[i],9}{totals[i],7}");
+                PrintSessionRow(ids, titles, hallIds, dates, prices, sold, totals, i);
             }
             Console.WriteLine($"\nЗаписів: {count}.");
         }
+        // Пошук за частиною назви. Виводить усі збіги й їх кількість.
+        // Поки що чутливий до регістру («аватар» не знайде «Аватар»).
+        static void FindByTitle(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                                double[] prices, int[] sold, int[] totals, int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє.");
+                return;
+            }
+            string query = ReadText("Частина назви фільму: ");
+            int found = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (titles[i].Contains(query))
+                {
+                    if (found == 0)
+                    {
+                        PrintTableHeader();   //шапка лише тоді коли є хоча б один збіг
+                    }
+                    PrintSessionRow(ids, titles, hallIds, dates, prices, sold, totals, i);
+                    found++;
+                }
+            }
+            if (found == 0)
+            {
+                Console.WriteLine("Нічого не знайдено.");
+            }
+            else
+            {
+                Console.WriteLine($"\nЗнайдено: {found}.");
+            }
+        }
 
+        // Пошук за діапазоном ціни від і до
+        static void FindByPrice(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                                double[] prices, int[] sold, int[] totals, int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє.");
+                return;
+            }
+            double from = ReadDouble("Ціна від (1-1000): ", 1, 1000);
+            double to = ReadDouble("Ціна до: ", from, 1000);   //нижня межа мінімум = from. from <= to
+            int found = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (prices[i] >= from && prices[i] <= to)
+                {
+                    if (found == 0)
+                    {
+                        PrintTableHeader();
+                    }
+                    PrintSessionRow(ids, titles, hallIds, dates, prices, sold, totals, i);
+                    found++;
+                }
+            }
+            if (found == 0)
+            {
+                Console.WriteLine("Нічого не знайдено.");
+            }
+            else
+            {
+                Console.WriteLine($"\nЗнайдено: {found}.");
+            }
+        }
         //6 готових записів без запитань
         static void FillTestData(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
                                  double[] prices, int[] sold, int[] totals,
