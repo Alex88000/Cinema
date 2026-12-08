@@ -90,6 +90,30 @@ namespace Cinema
                         DeleteSession(ids, titles, hallIds, dates, prices, sold, totals, ref count);
                         Pause();
                         break;
+                    case "11":
+                        {
+                            CalculateSummary(ids, prices, sold, totals, count,
+                                             out double dayRevenue, out double occupancyPct,
+                                             out double maxPrice, out int maxId,
+                                             out double minPrice, out int minId,
+                                             out double avgPrice);
+                            Console.WriteLine("Підсумки");
+                            if (count == 0)
+                            {
+                                Console.WriteLine("Сховище порожнє, підсумків немає.");
+                            }
+                            else
+                            {
+                                Console.WriteLine($"Кількість сеансів:    {count}");
+                                Console.WriteLine($"Касовий збір за день: {dayRevenue:F2} грн");
+                                Console.WriteLine($"Заповненість залів:   {occupancyPct:F1}%");
+                                Console.WriteLine($"Найдорожчий квиток:   {maxPrice:F2} грн (сеанс №{maxId})");
+                                Console.WriteLine($"Найдешевший квиток:   {minPrice:F2} грн (сеанс №{minId})");
+                                Console.WriteLine($"Середня ціна:         {avgPrice:F2} грн");
+                            }
+                            Pause();
+                            break;
+                        }
 
                     case "0": running = false; Console.WriteLine("До побачення."); break;
                     default:
@@ -114,6 +138,7 @@ namespace Cinema
             Console.WriteLine("8-пошук за діапазоном ціни");
             Console.WriteLine("9-змінити сеанс");
             Console.WriteLine("10-видалити сеанс");
+            Console.WriteLine("11-підсумки");
             Console.WriteLine("0-вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -617,6 +642,51 @@ namespace Cinema
                 }
                 Console.WriteLine("Помилка: формат дд.мм.рррр гг:хх, наприклад 28.11.2026 18:30.");
             }
+        }
+        //Усі підсумки за один прохід.Порожнє сховище усе по нулях без ділення на нуль.
+        static void CalculateSummary(int[] ids, double[] prices, int[] sold, int[] totals, int count,
+                                     out double revenue, out double occupancy,
+                                     out double maxPrice, out int maxId,
+                                     out double minPrice, out int minId,
+                                     out double avgPrice)
+        {
+            revenue = 0;
+            occupancy = 0;
+            maxPrice = 0;
+            maxId = 0;
+            minPrice = 0;
+            minId = 0;
+            avgPrice = 0;
+            if (count <= 0)
+            {
+                return;   //порожній набір обробляєм до звернення до prices[0]
+            }
+            maxPrice = prices[0];   //початкове значення перший елемент 
+            maxId = ids[0];
+            minPrice = prices[0];
+            minId = ids[0];
+            double priceSum = 0;
+            int soldSum = 0;
+            int totalSum = 0;
+            for (int i = 0; i < count; i++)
+            {
+                revenue += CalculateRevenue(prices[i], sold[i]);
+                priceSum += prices[i];
+                soldSum += sold[i];
+                totalSum += totals[i];
+                if (prices[i] > maxPrice)
+                {
+                    maxPrice = prices[i];
+                    maxId = ids[i];
+                }
+                if (prices[i] < minPrice)
+                {
+                    minPrice = prices[i];
+                    minId = ids[i];
+                }
+            }
+            occupancy = CalculateOccupancy(soldSum, totalSum);
+            avgPrice = priceSum / count;   //count > 0 гарантовано перевіркою вище
         }
 
 
