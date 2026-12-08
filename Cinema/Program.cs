@@ -82,6 +82,14 @@ namespace Cinema
                         FindByPrice(ids, titles, hallIds, dates, prices, sold, totals, count);
                         Pause();
                         break;
+                    case "9":
+                        ChangeSession(ids, titles, hallIds, dates, prices, sold, totals, count);
+                        Pause();
+                        break;
+                    case "10":
+                        DeleteSession(ids, titles, hallIds, dates, prices, sold, totals, ref count);
+                        Pause();
+                        break;
 
                     case "0": running = false; Console.WriteLine("До побачення."); break;
                     default:
@@ -104,6 +112,8 @@ namespace Cinema
             Console.WriteLine("6-можлива виручка");
             Console.WriteLine("7-пошук за частиною назви");
             Console.WriteLine("8-пошук за діапазоном ціни");
+            Console.WriteLine("9-змінити сеанс");
+            Console.WriteLine("10-видалити сеанс");
             Console.WriteLine("0-вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -441,7 +451,174 @@ namespace Cinema
                 return value;
             }
         }
-       
+        //Лінійний пошук повертає індекс або -1 якщо номера немає
+        static int FindIndexById(int[] ids, int count, int id)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (ids[i] == id)
+                {
+                    return i;   //знайшли виходимо одразу
+                }
+            }
+            return -1;
+        }
+
+        //Видалення зсуваємо всі паралельні масиви вліво й зменшуємо count
+        static void DeleteSession(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                                  double[] prices, int[] sold, int[] totals, ref int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє.");
+                return;
+            }
+            int id = ReadInt("Номер сеансу: ", 1, int.MaxValue);
+            int index = FindIndexById(ids, count, id);
+            if (index == -1)
+            {
+                Console.WriteLine($"Сеансу №{id} немає.");
+                return;
+            }
+            Console.Write($"Видалити сеанс №{id} ({titles[index]})? (так/ні): ");
+            string answer = Console.ReadLine();
+            if (answer == null || answer.Trim().ToLower() != "так")
+            {
+                Console.WriteLine("Скасовано.");
+                return;
+            }
+            for (int i = index; i < count - 1; i++)   //до count - 1 
+            {
+                ids[i] = ids[i + 1];
+                titles[i] = titles[i + 1];
+                hallIds[i] = hallIds[i + 1];
+                dates[i] = dates[i + 1];
+                prices[i] = prices[i + 1];
+                sold[i] = sold[i + 1];
+                totals[i] = totals[i + 1];
+            }
+            count--;
+            Console.WriteLine($"Сеанс №{id} видалено. Лишилося записів: {count}.");
+        }
+
+        //Зміна запису. показує поточні значення. порожній Enter лишає поле як було
+        static void ChangeSession(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                                  double[] prices, int[] sold, int[] totals, int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє.");
+                return;
+            }
+            int id = ReadInt("Номер сеансу: ", 1, int.MaxValue);
+            int index = FindIndexById(ids, count, id);
+            if (index == -1)
+            {
+                Console.WriteLine($"Сеансу №{id} немає.");
+                return;
+            }
+            Console.WriteLine("Порожній Enter лишає поле без змін. Номер не редагується.");
+            string title = ReadTextKeep("Назва фільму", titles[index]);
+            int hallId = ReadIntKeep("Код залу (1–10)", 1, 10, hallIds[index]);
+            DateTime date = ReadDateKeep("Дата й час (дд.мм.рррр гг:хх)", dates[index]);
+            double price = ReadDoubleKeep("Ціна квитка грн (1-1000)", 1, 1000, prices[index]);
+            int totalSeats = ReadIntKeep("Усього місць (1–500)", 1, 500, totals[index]);
+            int currentSold = Math.Min(sold[index], totalSeats);   //продано не може бути більше за місць
+            int soldSeats = ReadIntKeep($"Продано місць (0–{totalSeats})", 0, totalSeats, currentSold);
+
+            // усе зібрано й перевірено, тепер пишемо в масиви
+            titles[index] = title;
+            hallIds[index] = hallId;
+            dates[index] = date;
+            prices[index] = price;
+            totals[index] = totalSeats;
+            sold[index] = soldSeats;
+            Console.WriteLine($"Сеанс №{id} змінено.");
+        }
+
+        //Помічники. порожній рядок повертає поточне значення
+        static string ReadTextKeep(string prompt, string current)
+        {
+            Console.Write($"{prompt} [{current}]: ");
+            string text = Console.ReadLine();
+            if (text == null) text = "";
+            text = text.Trim();
+            return text == "" ? current : text;
+        }
+
+        static int ReadIntKeep(string prompt, int min, int max, int current)
+        {
+            while (true)
+            {
+                Console.Write($"{prompt} [{current}]: ");
+                string text = Console.ReadLine();
+                if (text == null) text = "";
+                text = text.Trim();
+                if (text == "")
+                {
+                    return current;
+                }
+                if (!int.TryParse(text, out int value))
+                {
+                    Console.WriteLine("Помилка: потрібно ввести ціле число.");
+                    continue;
+                }
+                if (value < min || value > max)
+                {
+                    Console.WriteLine($"Помилка: число має бути від {min} до {max}.");
+                    continue;
+                }
+                return value;
+            }
+        }
+
+        static double ReadDoubleKeep(string prompt, double min, double max, double current)
+        {
+            while (true)
+            {
+                Console.Write($"{prompt} [{current:F2}]: ");
+                string text = Console.ReadLine();
+                if (text == null) text = "";
+                text = text.Trim().Replace(',', '.');
+                if (text == "")
+                {
+                    return current;
+                }
+                if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+                {
+                    Console.WriteLine("Помилка: потрібно ввести число.");
+                    continue;
+                }
+                if (value < min || value > max)
+                {
+                    Console.WriteLine($"Помилка: число має бути від {min} до {max}.");
+                    continue;
+                }
+                return value;
+            }
+        }
+
+        static DateTime ReadDateKeep(string prompt, DateTime current)
+        {
+            while (true)
+            {
+                Console.Write($"{prompt} [{current:dd.MM.yyyy HH:mm}]: ");
+                string text = Console.ReadLine();
+                if (text == null) text = "";
+                text = text.Trim();
+                if (text == "")
+                {
+                    return current;
+                }
+                if (DateTime.TryParseExact(text, "dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture,
+                                           DateTimeStyles.None, out DateTime value))
+                {
+                    return value;
+                }
+                Console.WriteLine("Помилка: формат дд.мм.рррр гг:хх, наприклад 28.11.2026 18:30.");
+            }
+        }
+
 
         // Таблиця виручки рядки,зали,стовпці,сеанси.
         // Справа й знизу підсумки.
