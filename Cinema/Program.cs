@@ -135,6 +135,24 @@ namespace Cinema
                         DisableCategory(catIds, catNames, catActive, catCount);
                         Pause();
                         break;
+                    case "15":
+                        {
+                            if (catCount == 0)
+                            {
+                                Console.WriteLine("Довідник залів порожній.");
+                            }
+                            else
+                            {
+                                int mode = ReadInt("Режим: 1 - кількість сеансів, 2 - касовий збір (грн): ", 1, 2);
+                                bool sumRevenue = mode == 2;
+                                double[,] grid = BuildGrid(hallIds, dates, prices, sold, count, catIds, catCount, sumRevenue);
+                                Console.WriteLine(sumRevenue ? "Касовий збір, грн: зали за місяцями" : "Кількість сеансів: зали за місяцями");
+                                Console.WriteLine();
+                                PrintGrid(grid, catNames);
+                            }
+                            Pause();
+                            break;
+                        }
 
                     case "0": running = false; Console.WriteLine("До побачення."); break;
                     default:
@@ -163,6 +181,7 @@ namespace Cinema
             Console.WriteLine("12-додати зал");
             Console.WriteLine("13-показати довідник залів");
             Console.WriteLine("14-вимкнути зал");
+            Console.WriteLine("15-зведена таблиця: зали і місяці");
             Console.WriteLine("0-вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -337,6 +356,84 @@ namespace Cinema
                     return value;
                 }
                 Console.WriteLine("Помилка: формат дд.мм.рррр гг:хх, наприклад 28.11.2026 18:30.");
+            }
+        }
+        // Будує сітку: рядки це зали (позиція в довіднику), стовпці це місяці.
+        // Один метод для двох режимів: кількість сеансів або сума збору. Нічого не виводить.
+        static double[,] BuildGrid(int[] hallIds, DateTime[] dates, double[] prices, int[] sold, int count,
+                                   int[] catIds, int catCount, bool sumRevenue)
+        {
+            double[,] grid = new double[catCount, 12];   // новий масив уже заповнений нулями
+            for (int k = 0; k < count; k++)
+            {
+                int row = CategoryIndex(catIds, catCount, hallIds[k]);   // позиція залу в довіднику
+                int col = dates[k].Month - 1;                            // місяць 1..12 -> індекс 0..11
+                if (row >= 0)
+                {
+                    if (sumRevenue)
+                    {
+                        grid[row, col] += CalculateRevenue(prices[k], sold[k]);
+                    }
+                    else
+                    {
+                        grid[row, col] += 1;
+                    }
+                }
+            }
+            return grid;
+        }
+
+        //Виводить сітку з підсумками по краях і перевіркою
+        static void PrintGrid(double[,] grid, string[] catNames)
+        {
+            string[] months = { "Січ", "Лют", "Бер", "Кві", "Тра", "Чер", "Лип", "Сер", "Вер", "Жов", "Лис", "Гру" };
+            int rows = grid.GetLength(0);   // рядки;не grid.Length, це кількість усіх комірок
+            int cols = grid.GetLength(1);   // стовпці
+            double[] colTotals = new double[cols];   // накопичуються через усю таблицю
+            double grandTotal = 0;
+
+            Console.Write($"{"Зал",-14}");
+            for (int j = 0; j < cols; j++)
+            {
+                Console.Write($"{months[j],7}");
+            }
+            Console.WriteLine($"{"Разом",9}");
+            Console.WriteLine(new string('-', 14 + 7 * cols + 9));
+
+            for (int i = 0; i < rows; i++)
+            {
+                double rowTotal = 0;   //свій для кожного рядка, тому оголошено всередині зовнішнього циклу
+                Console.Write($"{catNames[i],-14}");
+                for (int j = 0; j < cols; j++)
+                {
+                    rowTotal += grid[i, j];
+                    colTotals[j] += grid[i, j];
+                    Console.Write($"{grid[i, j],7:F0}");
+                }
+                Console.WriteLine($"{rowTotal,9:F0}");   //після внутрішнього циклу
+                grandTotal += rowTotal;
+            }
+
+            Console.WriteLine(new string('-', 14 + 7 * cols + 9));
+            Console.Write($"{"Разом",-14}");
+            double sumOfColTotals = 0;
+            for (int j = 0; j < cols; j++)
+            {
+                Console.Write($"{colTotals[j],7:F0}");
+                sumOfColTotals += colTotals[j];
+            }
+            Console.WriteLine($"{grandTotal,9:F0}");
+
+            Console.WriteLine();
+            Console.WriteLine($"Сума підсумків рядків:   {grandTotal:F0}");
+            Console.WriteLine($"Сума підсумків стовпців: {sumOfColTotals:F0}");
+            if (Math.Abs(grandTotal - sumOfColTotals) < 1e-6)
+            {
+                Console.WriteLine("Перевірка пройшла: суми збігаються.");
+            }
+            else
+            {
+                Console.WriteLine("ПОМИЛКА: суми не збігаються!");
             }
         }
 
