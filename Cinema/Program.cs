@@ -25,6 +25,13 @@ namespace Cinema
             int[] totals = new int[Capacity];           // усього місць
             int count = 0;                              // скільки записів зайнято
             int nextId = 1;                             // наступний номер (призначає програма)
+                                                        // довідник залів: друга сутність, три поля
+            const int CatCapacity = 20;
+            int[] catIds = new int[CatCapacity];          // код залу
+            string[] catNames = new string[CatCapacity];  // назва залу
+            bool[] catActive = new bool[CatCapacity];     // чи активний
+            int catCount = 0;                             // скільки залів у довіднику
+            int nextCatId = 1;                            // наступний код залу
             while (running)
             {
                 ShowMenu();                         // було 6 рядків WriteLine 
@@ -114,6 +121,18 @@ namespace Cinema
                             Pause();
                             break;
                         }
+                    case "12":
+                        AddCategory(catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId);
+                        Pause();
+                        break;
+                    case "13":
+                        ShowCategories(catIds, catNames, catActive, catCount);
+                        Pause();
+                        break;
+                    case "14":
+                        DisableCategory(catIds, catNames, catActive, catCount);
+                        Pause();
+                        break;
 
                     case "0": running = false; Console.WriteLine("До побачення."); break;
                     default:
@@ -139,6 +158,9 @@ namespace Cinema
             Console.WriteLine("9-змінити сеанс");
             Console.WriteLine("10-видалити сеанс");
             Console.WriteLine("11-підсумки");
+            Console.WriteLine("12-додати зал");
+            Console.WriteLine("13-показати довідник залів");
+            Console.WriteLine("14-вимкнути зал");
             Console.WriteLine("0-вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -455,7 +477,7 @@ namespace Cinema
             }
         }
 
-        // те саме для цілих чисел
+        //те саме для цілих чисел
         static int ReadInt(string prompt, int min, int max)
         {
             while (true)
@@ -487,6 +509,114 @@ namespace Cinema
                 }
             }
             return -1;
+        }
+        //місце де пишуться масиви довідника.false якщо довідник заповнений.
+        static bool AddCategoryRecord(int[] catIds, string[] catNames, bool[] catActive,
+                                      int catCapacity, ref int catCount, ref int nextCatId, string name)
+        {
+            if (catCount == catCapacity)
+            {
+                return false;
+            }
+            catIds[catCount] = nextCatId;
+            catNames[catCount] = name;
+            catActive[catCount] = true;   // новий зал одразу активний
+            catCount++;
+            nextCatId++;
+            return true;
+        }
+
+        //Додавання залу:назва унікальна,порівнюємо без урахування регістру
+        static void AddCategory(int[] catIds, string[] catNames, bool[] catActive,
+                                int catCapacity, ref int catCount, ref int nextCatId)
+        {
+            if (catCount == catCapacity)
+            {
+                Console.WriteLine("Довідник заповнений.");
+                return;
+            }
+            string name = ReadText("Назва залу (до 12 символів): ");
+            if (name.Length > 12)
+            {
+                Console.WriteLine("Назва задовга: не більше 12 символів.");
+                return;
+            }
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catNames[i].ToLower() == name.ToLower())
+                {
+                    Console.WriteLine("Такий зал уже є.");
+                    return;
+                }
+            }
+            AddCategoryRecord(catIds, catNames, catActive, catCapacity, ref catCount, ref nextCatId, name);
+            Console.WriteLine($"Додано зал №{catIds[catCount - 1]}: {name}.");   //catCount уже збільшено
+        }
+
+        // Позиція залу в довіднику за кодом або -1
+        static int CategoryIndex(int[] catIds, int catCount, int id)
+        {
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catIds[i] == id)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        //Код у назву. Невідомий код не валить програму.
+        static string CategoryName(int[] catIds, string[] catNames, int catCount, int id)
+        {
+            int index = CategoryIndex(catIds, catCount, id);
+            if (index == -1)
+            {
+                return "(невідома)";
+            }
+            return catNames[index];
+        }
+
+        //Усі зали з позначкою активності
+        static void ShowCategories(int[] catIds, string[] catNames, bool[] catActive, int catCount)
+        {
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник порожній.");
+                return;
+            }
+            Console.WriteLine($"{"Код",4}  {"Назва",-14}{"Стан",-10}");
+            Console.WriteLine(new string('-', 30));
+            for (int i = 0; i < catCount; i++)
+            {
+                string state = catActive[i] ? "активний" : "вимкнений";
+                Console.WriteLine($"{catIds[i],4}  {catNames[i],-14}{state,-10}");
+            }
+        }
+
+        //Вимикаємо а не видаляємо.старі записи не втратять назву залу
+        static void DisableCategory(int[] catIds, string[] catNames, bool[] catActive, int catCount)
+        {
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник порожній.");
+                return;
+            }
+            ShowCategories(catIds, catNames, catActive, catCount);
+            int id = ReadInt("Код залу для вимкнення: ", 1, int.MaxValue);
+            int index = CategoryIndex(catIds, catCount, id);
+            if (index == -1)
+            {
+                Console.WriteLine($"Залу №{id} немає.");
+                return;
+            }
+            if (!catActive[index])
+            {
+                Console.WriteLine("Зал уже вимкнено.");
+                return;
+            }
+            catActive[index] = false;
+            Console.WriteLine($"Зал «{catNames[index]}» вимкнено.");
         }
 
         //Видалення зсуваємо всі паралельні масиви вліво й зменшуємо count
@@ -526,7 +656,7 @@ namespace Cinema
             Console.WriteLine($"Сеанс №{id} видалено. Лишилося записів: {count}.");
         }
 
-        //Зміна запису. показує поточні значення. порожній Enter лишає поле як було
+        //Зміна запису.показує поточні значення.порожній Enter лишає поле як було
         static void ChangeSession(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
                                   double[] prices, int[] sold, int[] totals, int count)
         {
@@ -551,7 +681,7 @@ namespace Cinema
             int currentSold = Math.Min(sold[index], totalSeats);   //продано не може бути більше за місць
             int soldSeats = ReadIntKeep($"Продано місць (0–{totalSeats})", 0, totalSeats, currentSold);
 
-            // усе зібрано й перевірено, тепер пишемо в масиви
+            // усе зібрано й перевірено тепер пишемо в масиви
             titles[index] = title;
             hallIds[index] = hallId;
             dates[index] = date;
@@ -686,19 +816,19 @@ namespace Cinema
                 }
             }
             occupancy = CalculateOccupancy(soldSum, totalSum);
-            avgPrice = priceSum / count;   //count > 0 гарантовано перевіркою вище
+            avgPrice = priceSum / count;   //count > 0
         }
 
 
-        // Таблиця виручки рядки,зали,стовпці,сеанси.
-        // Справа й знизу підсумки.
+        //Таблиця виручки рядки,зали,стовпці,сеанси.
+        //Справа й знизу підсумки.
         static void ShowRevenueTable(int rows, int cols)
         {
             
             
 
-            int ticketPrice = 120;               // ціна квитка в грн
-            int[] colSums = new int[cols];       // підсумки стовпців
+            int ticketPrice = 120;               //ціна квитка в грн
+            int[] colSums = new int[cols];       //підсумки стовпців
             int grandTotal = 0;                  // загальний підсумок
 
             Console.WriteLine();
@@ -706,7 +836,7 @@ namespace Cinema
             Console.WriteLine("Рядки — зали, стовпці — кількість сеансів на день");
             Console.WriteLine();
 
-            // Шапка друкується до зовнішнього циклу
+            //Шапка друкується до зовнішнього циклу
             Console.Write($"{"Зал",8}");
             for (int col = 1; col <= cols; col++)
             {
@@ -717,8 +847,8 @@ namespace Cinema
 
             for (int row = 1; row <= rows; row++)
             {
-                int seats = 60 + 20 * row;   // місткість залу залежить від його номера
-                int rowSum = 0;              // підсумок рядка обнуляється для кожного залу
+                int seats = 60 + 20 * row;   //місткість залу залежить від його номера
+                int rowSum = 0;              //підсумок рядка обнуляється для кожного залу
 
                 Console.Write($"{row,8}");
                 for (int col = 1; col <= cols; col++)
