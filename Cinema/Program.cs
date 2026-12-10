@@ -42,7 +42,7 @@ namespace Cinema
                 {
                     case "1":
                         {
-                            ShowAllSessions(ids, titles, hallIds, dates, prices, sold, totals, count);
+                            ShowAllSessions(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catCount);
                             if (count > 0)
                             {
                                 double revenue = CalculateDayRevenue(prices, sold, count);
@@ -54,10 +54,12 @@ namespace Cinema
                             break;
                         }
                     case "2":
-                        AddSession(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId);
+                        AddSession(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId,
+                                   catIds, catNames, catActive, catCount);
                         Pause();
                         break;
                     case "3":
+                        FillTestHalls(catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId);
                         FillTestData(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId);
                         Pause();
                         break;
@@ -82,15 +84,15 @@ namespace Cinema
                             break;
                         }
                     case "7":
-                        FindByTitle(ids, titles, hallIds, dates, prices, sold, totals, count);
+                        FindByTitle(ids, titles, hallIds, dates, prices, sold, totals, count,catIds, catNames, catCount);
                         Pause();
                         break;
                     case "8":
-                        FindByPrice(ids, titles, hallIds, dates, prices, sold, totals, count);
+                        FindByPrice(ids, titles, hallIds, dates, prices, sold, totals, count,catIds, catNames, catCount);
                         Pause();
                         break;
                     case "9":
-                        ChangeSession(ids, titles, hallIds, dates, prices, sold, totals, count);
+                        ChangeSession(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catActive, catCount);
                         Pause();
                         break;
                     case "10":
@@ -258,6 +260,7 @@ namespace Cinema
                               int capacity, ref int count, ref int nextId,
                               string title, int hallId, DateTime date, double price,
                               int soldSeats, int totalSeats)
+
         {
             if (count == capacity)
             {
@@ -278,15 +281,21 @@ namespace Cinema
         //збір все в локальні змінні і потім пишемо в масиви
         static void AddSession(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
                                double[] prices, int[] sold, int[] totals,
-                               int capacity, ref int count, ref int nextId)
+                               int capacity, ref int count, ref int nextId,int[] catIds, string[] catNames, bool[] catActive, int catCount)
+
         {
+            int hallId = ChooseHall(catIds, catNames, catActive, catCount);
+            if (hallId == -1)
+            {
+                return;
+            }
             if (count == capacity)
             {
                 Console.WriteLine("Сховище заповнене.");
                 return;
             }
             string title = ReadText("Назва фільму: ");
-            int hallId = ReadInt("Код залу (1–10): ", 1, 10);
+            
             DateTime date = ReadDate("Дата й час (дд.мм.рррр гг:хх): ");
             double price = ReadDouble("Ціна квитка грн (1-1000): ", 1, 1000);
             int totalSeats = ReadInt("Усього місць (1–500): ", 1, 500);
@@ -334,21 +343,22 @@ namespace Cinema
         //Шапка таблиці сеансів
         static void PrintTableHeader()
         {
-            Console.WriteLine($"{"№",4}{"Фільм",-26}{"Зал",5}{"Дата й час",18}{"Ціна",9}{"Продано",9}{"Місць",7}");
-            Console.WriteLine(new string('-', 78));
+            Console.WriteLine($"{"№",4}{"Фільм",-26}{"Зал",-14}{"Дата й час",18}{"Ціна",9}{"Продано",9}{"Місць",7}");
+            Console.WriteLine(new string('-', 87));
         }
 
-        // Один рядок таблиці запис з індексом i
         static void PrintSessionRow(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
-                                    double[] prices, int[] sold, int[] totals, int i)
+                            double[] prices, int[] sold, int[] totals, int i,
+                            int[] catIds, string[] catNames, int catCount)
         {
+            string hall = CategoryName(catIds, catNames, catCount, hallIds[i]);
             string when = dates[i].ToString("dd.MM.yyyy HH:mm");
-            Console.WriteLine($"{ids[i],4}{titles[i],-26}{hallIds[i],5}{when,18}{prices[i],9:F2}{sold[i],9}{totals[i],7}");
+            Console.WriteLine($"{ids[i],4}{titles[i],-26}{hall,-14}{when,18}{prices[i],9:F2}{sold[i],9}{totals[i],7}");
         }
 
         // Виводить таблицю.Перебираємо до count, а не до Length.
         static void ShowAllSessions(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
-                                    double[] prices, int[] sold, int[] totals, int count)
+                                    double[] prices, int[] sold, int[] totals, int count,int[] catIds, string[] catNames, int catCount)
         {
             if (count == 0)
             {
@@ -358,14 +368,14 @@ namespace Cinema
             PrintTableHeader();
             for (int i = 0; i < count; i++)
             {
-                PrintSessionRow(ids, titles, hallIds, dates, prices, sold, totals, i);
+                PrintSessionRow(ids, titles, hallIds, dates, prices, sold, totals, i, catIds, catNames, catCount);
             }
             Console.WriteLine($"\nЗаписів: {count}.");
         }
         // Пошук за частиною назви. Виводить усі збіги й їх кількість.
         // Поки що чутливий до регістру («аватар» не знайде «Аватар»).
         static void FindByTitle(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
-                                double[] prices, int[] sold, int[] totals, int count)
+                                double[] prices, int[] sold, int[] totals, int count,int[] catIds, string[] catNames, int catCount)
         {
             if (count == 0)
             {
@@ -382,7 +392,7 @@ namespace Cinema
                     {
                         PrintTableHeader();   //шапка лише тоді коли є хоча б один збіг
                     }
-                    PrintSessionRow(ids, titles, hallIds, dates, prices, sold, totals, i);
+                    PrintSessionRow(ids, titles, hallIds, dates, prices, sold, totals, i, catIds, catNames, catCount);
                     found++;
                 }
             }
@@ -398,7 +408,7 @@ namespace Cinema
 
         // Пошук за діапазоном ціни від і до
         static void FindByPrice(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
-                                double[] prices, int[] sold, int[] totals, int count)
+                                double[] prices, int[] sold, int[] totals, int count, int[] catIds, string[] catNames, int catCount)
         {
             if (count == 0)
             {
@@ -416,7 +426,7 @@ namespace Cinema
                     {
                         PrintTableHeader();
                     }
-                    PrintSessionRow(ids, titles, hallIds, dates, prices, sold, totals, i);
+                    PrintSessionRow(ids, titles, hallIds, dates, prices, sold, totals, i, catIds, catNames, catCount);
                     found++;
                 }
             }
@@ -440,17 +450,17 @@ namespace Cinema
                 return;
             }
             AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
-                      "Інтерстеллар", 1, new DateTime(2026, 11, 28, 10, 0, 0), 120, 45, 80);
+                      "Інтерстеллар", 1, new DateTime(2026, 9, 14, 10, 0, 0), 120, 45, 80);
             AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
-                      "Тіні забутих предків", 2, new DateTime(2026, 11, 28, 12, 30, 0), 100, 60, 100);
+                      "Тіні забутих предків", 2, new DateTime(2026, 10, 5, 12, 30, 0), 100, 60, 100);
             AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
-                      "Аватар", 3, new DateTime(2026, 11, 28, 15, 0, 0), 150, 120, 120);
+                      "Аватар", 3, new DateTime(2026, 10, 19, 15, 0, 0), 150, 120, 120);
             AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
                       "Захар Беркут", 1, new DateTime(2026, 11, 28, 18, 0, 0), 140, 30, 80);
             AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
                       "Інтерстеллар", 2, new DateTime(2026, 11, 28, 20, 15, 0), 160, 95, 100);
             AddRecord(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
-                      "Аватар", 3, new DateTime(2026, 11, 28, 22, 30, 0), 150, 70, 120);
+                      "Аватар", 3, new DateTime(2026, 12, 12, 22, 30, 0), 150, 70, 120);
             Console.WriteLine($"Додано 6 сеансів. Записів: {count}.");
         }
         //питає доки не отримає число в межах min max
@@ -618,6 +628,62 @@ namespace Cinema
             catActive[index] = false;
             Console.WriteLine($"Зал «{catNames[index]}» вимкнено.");
         }
+        //Показує активні зали, повертає їх кількість
+        static int ShowActiveHalls(int[] catIds, string[] catNames, bool[] catActive, int catCount)
+        {
+            int active = 0;
+            Console.WriteLine("Доступні зали:");
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catActive[i])
+                {
+                    Console.WriteLine($"  {catIds[i]} - {catNames[i]}");
+                    active++;
+                }
+            }
+            return active;
+        }
+
+        //Вибір залу зі списку Повертає код або -1, якщо активних залів немає.
+        static int ChooseHall(int[] catIds, string[] catNames, bool[] catActive, int catCount)
+        {
+            int active = ShowActiveHalls(catIds, catNames, catActive, catCount);
+            if (active == 0)
+            {
+                Console.WriteLine("Немає активних залів. Спершу додайте зал (пункт 12).");
+                return -1;
+            }
+            while (true)
+            {
+                int id = ReadInt("Код залу: ", 1, int.MaxValue);
+                int index = CategoryIndex(catIds, catCount, id);
+                if (index == -1)
+                {
+                    Console.WriteLine("Такого залу немає.");
+                    continue;
+                }
+                if (!catActive[index])
+                {
+                    Console.WriteLine("Цей зал вимкнено.");
+                    continue;
+                }
+                return id;
+            }
+        }
+
+        //Тестові зали. лише якщо довідник порожній
+        static void FillTestHalls(int[] catIds, string[] catNames, bool[] catActive,
+                                  int catCapacity, ref int catCount, ref int nextCatId)
+        {
+            if (catCount > 0)
+            {
+                return;
+            }
+            AddCategoryRecord(catIds, catNames, catActive, catCapacity, ref catCount, ref nextCatId, "Малий зал");
+            AddCategoryRecord(catIds, catNames, catActive, catCapacity, ref catCount, ref nextCatId, "Великий зал");
+            AddCategoryRecord(catIds, catNames, catActive, catCapacity, ref catCount, ref nextCatId, "IMAX");
+            AddCategoryRecord(catIds, catNames, catActive, catCapacity, ref catCount, ref nextCatId, "VIP");
+        }
 
         //Видалення зсуваємо всі паралельні масиви вліво й зменшуємо count
         static void DeleteSession(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
@@ -658,7 +724,7 @@ namespace Cinema
 
         //Зміна запису.показує поточні значення.порожній Enter лишає поле як було
         static void ChangeSession(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
-                                  double[] prices, int[] sold, int[] totals, int count)
+                                  double[] prices, int[] sold, int[] totals, int count, int[] catIds, string[] catNames, bool[] catActive, int catCount)
         {
             if (count == 0)
             {
@@ -674,7 +740,25 @@ namespace Cinema
             }
             Console.WriteLine("Порожній Enter лишає поле без змін. Номер не редагується.");
             string title = ReadTextKeep("Назва фільму", titles[index]);
-            int hallId = ReadIntKeep("Код залу (1–10)", 1, 10, hallIds[index]);
+            ShowActiveHalls(catIds, catNames, catActive, catCount);
+            int hallId;
+            while (true)
+            {
+                hallId = ReadIntKeep($"Код залу (зараз {CategoryName(catIds, catNames, catCount, hallIds[index])})",
+                                     1, int.MaxValue, hallIds[index]);
+                int hallIndex = CategoryIndex(catIds, catCount, hallId);
+                if (hallIndex == -1)
+                {
+                    Console.WriteLine("Такого залу немає.");
+                    continue;
+                }
+                if (!catActive[hallIndex] && hallId != hallIds[index])
+                {
+                    Console.WriteLine("Цей зал вимкнено.");
+                    continue;
+                }
+                break;
+            }
             DateTime date = ReadDateKeep("Дата й час (дд.мм.рррр гг:хх)", dates[index]);
             double price = ReadDoubleKeep("Ціна квитка грн (1-1000)", 1, 1000, prices[index]);
             int totalSeats = ReadIntKeep("Усього місць (1–500)", 1, 500, totals[index]);
