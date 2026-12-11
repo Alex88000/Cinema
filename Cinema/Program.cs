@@ -500,6 +500,15 @@ namespace Cinema
                 Console.WriteLine("ПОМИЛКА: суми не збігаються!");
             }
         }
+        //Обрізає задовге значення з «…» і доповнює закоротке пробілами до width.
+        static string Fit(string value, int width)
+        {
+            if (value.Length <= width)
+            {
+                return value.PadRight(width);   // перевірка ДО Substring
+            }
+            return value.Substring(0, width - 1) + "…";
+        }
 
         //Шапка таблиці сеансів
         static void PrintTableHeader()
@@ -514,7 +523,7 @@ namespace Cinema
         {
             string hall = CategoryName(catIds, catNames, catCount, hallIds[i]);
             string when = dates[i].ToString("dd.MM.yyyy HH:mm");
-            Console.WriteLine($"{ids[i],4}{titles[i],-26}{hall,-14}{when,18}{prices[i],9:F2}{sold[i],9}{totals[i],7}");
+            Console.WriteLine($"{ids[i],4}{Fit(titles[i], 25),-26}{Fit(hall, 13),-14}{when,18}{prices[i],9:F2}{sold[i],9}{totals[i],7}");
         }
 
         // Виводить таблицю.Перебираємо до count, а не до Length.
@@ -547,7 +556,7 @@ namespace Cinema
             int found = 0;
             for (int i = 0; i < count; i++)
             {
-                if (titles[i].Contains(query))
+                if (titles[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     if (found == 0)
                     {
