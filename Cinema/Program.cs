@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Globalization;
 using System.Text;
+
+
 namespace Cinema
 {
     internal class Program
@@ -85,7 +87,7 @@ namespace Cinema
                             break;
                         }
                     case "7":
-                        FindByTitle(ids, titles, hallIds, dates, prices, sold, totals, count,catIds, catNames, catCount);
+                        FindByText(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catCount);
                         Pause();
                         break;
                     case "8":
@@ -174,7 +176,7 @@ namespace Cinema
             Console.WriteLine("4-довідка про програму");
             Console.WriteLine("5-вартість квитків");
             Console.WriteLine("6-можлива виручка");
-            Console.WriteLine("7-пошук за частиною назви");
+            Console.WriteLine("7-пошук за текстом (назва, зал)");
             Console.WriteLine("8-пошук за діапазоном ціни");
             Console.WriteLine("9-змінити сеанс");
             Console.WriteLine("10-видалити сеанс");
@@ -298,7 +300,7 @@ namespace Cinema
             return true;
         }
 
-        //збір все в локальні змінні і потім пишемо в масиви
+        
         //збір все в локальні змінні і потім пишемо в масиви
         static void AddSession(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
                                double[] prices, int[] sold, int[] totals,
@@ -510,20 +512,30 @@ namespace Cinema
             return value.Substring(0, width - 1) + "…";
         }
 
-        //Шапка таблиці сеансів
-        static void PrintTableHeader()
+       
+      
+        static void PrintTableHeader(bool showMatch = false)
         {
-            Console.WriteLine($"{"№",4}{"Фільм",-26}{"Зал",-14}{"Дата й час",18}{"Ціна",9}{"Продано",9}{"Місць",7}");
-            Console.WriteLine(new string('-', 87));
+            string line = $"{"№",4}{"Фільм",-26}{"Зал",-14}{"Дата й час",18}{"Ціна",9}{"Продано",9}{"Місць",7}";
+            if (showMatch)
+            {
+                line += "  Збіг у";
+            }
+            Console.WriteLine(line);
+            Console.WriteLine(new string('-', showMatch ? 99 : 87));
         }
-
         static void PrintSessionRow(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
                             double[] prices, int[] sold, int[] totals, int i,
-                            int[] catIds, string[] catNames, int catCount)
+                            int[] catIds, string[] catNames, int catCount, string match = null)
         {
             string hall = CategoryName(catIds, catNames, catCount, hallIds[i]);
             string when = dates[i].ToString("dd.MM.yyyy HH:mm");
-            Console.WriteLine($"{ids[i],4}{Fit(titles[i], 25),-26}{Fit(hall, 13),-14}{when,18}{prices[i],9:F2}{sold[i],9}{totals[i],7}");
+            string line = $"{ids[i],4}{Fit(titles[i], 25),-26}{Fit(hall, 13),-14}{when,18}{prices[i],9:F2}{sold[i],9}{totals[i],7}";
+            if (match != null)
+            {
+                line += "  " + match;
+            }
+            Console.WriteLine(line);
         }
 
         // Виводить таблицю.Перебираємо до count, а не до Length.
@@ -542,37 +554,56 @@ namespace Cinema
             }
             Console.WriteLine($"\nЗаписів: {count}.");
         }
-        // Пошук за частиною назви. Виводить усі збіги й їх кількість.
-        // Поки що чутливий до регістру («аватар» не знайде «Аватар»).
-        static void FindByTitle(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
-                                double[] prices, int[] sold, int[] totals, int count,int[] catIds, string[] catNames, int catCount)
+        
+        // Один порівнювач для обох режимів: будь-де або з початку. Регістр не важливий.
+        static bool TextMatches(string value, string query, bool fromStart)
+        {
+            if (fromStart)
+            {
+                return value.StartsWith(query, StringComparison.OrdinalIgnoreCase);
+            }
+            return value.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // Пошук одного запиту в усіх текстових полях сеансу (назва фільму, назва залу).
+        static void FindByText(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                               double[] prices, int[] sold, int[] totals, int count,
+                               int[] catIds, string[] catNames, int catCount)
         {
             if (count == 0)
             {
                 Console.WriteLine("Сховище порожнє.");
                 return;
             }
-            string query = ReadText("Частина назви фільму: ");
+            string query = ReadText("Що шукати (фільм або зал): ");
+            int mode = ReadInt("Режим: 1 - будь-де в тексті, 2 - тільки з початку: ", 1, 2);
+            bool fromStart = mode == 2;
             int found = 0;
             for (int i = 0; i < count; i++)
             {
-                if (titles[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                string hall = CategoryName(catIds, catNames, catCount, hallIds[i]);
+                bool hallKnown = CategoryIndex(catIds, catCount, hallIds[i]) >= 0;
+                bool inTitle = TextMatches(titles[i], query, fromStart);
+                bool inHall = hallKnown && TextMatches(hall, query, fromStart);
+                if (inTitle || inHall)
                 {
+                    string matchIn = inTitle && inHall ? "назва, зал" : (inTitle ? "назва" : "зал");
                     if (found == 0)
                     {
-                        PrintTableHeader();   //шапка лише тоді коли є хоча б один збіг
+                        PrintTableHeader(true);
                     }
-                    PrintSessionRow(ids, titles, hallIds, dates, prices, sold, totals, i, catIds, catNames, catCount);
+                    PrintSessionRow(ids, titles, hallIds, dates, prices, sold, totals, i,
+                                    catIds, catNames, catCount, matchIn);
                     found++;
                 }
             }
             if (found == 0)
             {
-                Console.WriteLine("Нічого не знайдено.");
+                Console.WriteLine($"За запитом «{query}» нічого не знайдено.");
             }
             else
             {
-                Console.WriteLine($"\nЗнайдено: {found}.");
+                Console.WriteLine($"\nЗнайдено записів: {found}.");
             }
         }
 
