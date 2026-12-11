@@ -15,6 +15,7 @@ namespace Cinema
             const int SoldSeats = 60;
             const int TotalSeats = 120;
             const int Capacity = 100;
+            
             //паралельні масиви один запис=один і той самий індекс у всіх масивах
             int[] ids = new int[Capacity];              // код сеансу
             string[] titles = new string[Capacity];     // назва фільму
@@ -34,8 +35,8 @@ namespace Cinema
             int nextCatId = 1;                            // наступний код залу
             while (running)
             {
-                ShowMenu();                         // було 6 рядків WriteLine 
-                string choice = Console.ReadLine();
+                ShowMenu();
+                string choice = Normalize(Console.ReadLine());   // було Console.ReadLine()
                 Console.WriteLine();
 
                 switch (choice)                     //кожен case в один рядок 
@@ -298,10 +299,10 @@ namespace Cinema
         }
 
         //збір все в локальні змінні і потім пишемо в масиви
+        //збір все в локальні змінні і потім пишемо в масиви
         static void AddSession(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
                                double[] prices, int[] sold, int[] totals,
-                               int capacity, ref int count, ref int nextId,int[] catIds, string[] catNames, bool[] catActive, int catCount)
-
+                               int capacity, ref int count, ref int nextId, int[] catIds, string[] catNames, bool[] catActive, int catCount)
         {
             int hallId = ChooseHall(catIds, catNames, catActive, catCount);
             if (hallId == -1)
@@ -313,8 +314,8 @@ namespace Cinema
                 Console.WriteLine("Сховище заповнене.");
                 return;
             }
-            string title = ReadText("Назва фільму: ");
-            
+            string title = ReadName("Назва фільму: ", 60);
+
             DateTime date = ReadDate("Дата й час (дд.мм.рррр гг:хх): ");
             double price = ReadDouble("Ціна квитка грн (1-1000): ", 1, 1000);
             int totalSeats = ReadInt("Усього місць (1–500): ", 1, 500);
@@ -326,15 +327,78 @@ namespace Cinema
             Console.WriteLine($"Додано сеанс №{ids[count - 1]}.");   // count уже збільшено
         }
 
+        //Рядок незмінний:Trim і Replace повертають НОВИЙ рядок, тому присвоюємо назад.
+        static string Normalize(string input)
+        {
+            if (input == null) return "";
+            string result = input.Trim();
+            while (result.Contains("  "))              //у лапках ДВА пробіли
+            {
+                result = result.Replace("  ", " ");    //два пробіли -> один
+            }
+            return result;
+        }
+
+        static int CountLetters(string value)
+        {
+            int n = 0;
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (char.IsLetter(value[i])) n++;
+            }
+            return n;
+        }
+
+        //Літери, пробіли, дефіси, апострофи;щонайменше дві літери.
+        static bool LooksLikeName(string value)
+        {
+            if (CountLetters(value) < 2) return false;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];   // char порівнюємо з одинарними лапками
+                if (!char.IsLetter(c) && c != ' ' && c != '-' && c != '\'' && c != '’')
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        //Повертає текст помилки або null, якщо значення добре.
+        static string CheckName(string value, int maxLength)
+        {
+            if (value.Length > maxLength)
+            {
+                return $"Помилка: не більше {maxLength} символів.";
+            }
+            if (!LooksLikeName(value))
+            {
+                return "Помилка: лише літери, пробіли, дефіси й апострофи, щонайменше дві літери.";
+            }
+            return null;
+        }
+
+        static string ReadName(string prompt, int maxLength)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string value = Normalize(Console.ReadLine());
+                string error = CheckName(value, maxLength);
+                if (error == null)
+                {
+                    return value;
+                }
+                Console.WriteLine(error);
+            }
+        }
         //рядок не може бути порожнім
         static string ReadText(string prompt)
         {
             while (true)
             {
                 Console.Write(prompt);
-                string text = Console.ReadLine();
-                if (text == null) text = "";
-                text = text.Trim();
+                string text = Normalize(Console.ReadLine());
                 if (text != "")
                 {
                     return text;
@@ -632,7 +696,6 @@ namespace Cinema
             nextCatId++;
             return true;
         }
-
         //Додавання залу:назва унікальна,порівнюємо без урахування регістру
         static void AddCategory(int[] catIds, string[] catNames, bool[] catActive,
                                 int catCapacity, ref int catCount, ref int nextCatId)
@@ -642,15 +705,10 @@ namespace Cinema
                 Console.WriteLine("Довідник заповнений.");
                 return;
             }
-            string name = ReadText("Назва залу (до 12 символів): ");
-            if (name.Length > 12)
-            {
-                Console.WriteLine("Назва задовга: не більше 12 символів.");
-                return;
-            }
+            string name = ReadName("Назва залу (до 12 символів): ", 12);
             for (int i = 0; i < catCount; i++)
             {
-                if (catNames[i].ToLower() == name.ToLower())
+                if (string.Equals(catNames[i], name, StringComparison.OrdinalIgnoreCase))
                 {
                     Console.WriteLine("Такий зал уже є.");
                     return;
@@ -836,7 +894,7 @@ namespace Cinema
                 return;
             }
             Console.WriteLine("Порожній Enter лишає поле без змін. Номер не редагується.");
-            string title = ReadTextKeep("Назва фільму", titles[index]);
+            string title = ReadNameKeep("Назва фільму", titles[index], 60);
             ShowActiveHalls(catIds, catNames, catActive, catCount);
             int hallId;
             while (true)
@@ -873,13 +931,23 @@ namespace Cinema
         }
 
         //Помічники. порожній рядок повертає поточне значення
-        static string ReadTextKeep(string prompt, string current)
+        static string ReadNameKeep(string prompt, string current, int maxLength)
         {
-            Console.Write($"{prompt} [{current}]: ");
-            string text = Console.ReadLine();
-            if (text == null) text = "";
-            text = text.Trim();
-            return text == "" ? current : text;
+            while (true)
+            {
+                Console.Write($"{prompt} [{current}]: ");
+                string value = Normalize(Console.ReadLine());
+                if (value == "")
+                {
+                    return current;   // порожній Enter лишає як було
+                }
+                string error = CheckName(value, maxLength);
+                if (error == null)
+                {
+                    return value;
+                }
+                Console.WriteLine(error);
+            }
         }
 
         static int ReadIntKeep(string prompt, int min, int max, int current)
