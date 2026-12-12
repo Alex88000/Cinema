@@ -155,7 +155,10 @@ namespace Cinema
                             }
                             Pause();
                             break;
+
                         }
+                    case "16": ShowCodes(); Pause(); break;
+                    case "17": ShowHashDemo(); Pause(); break;
 
                     case "0": running = false; Console.WriteLine("До побачення."); break;
                     default:
@@ -165,8 +168,112 @@ namespace Cinema
                 }
             }
         }
-        
-        // Нове меню 
+        //Таблиця:символ, його код Unicode і скільки байтів він займає в UTF-8.
+        static void PrintCodeTable(string text)
+        {
+            Console.WriteLine($"{"Символ",-10}{"Код",9}{"U+",9}{"Байтів",8}  {"UTF-8 (hex)",-12}");
+            Console.WriteLine(new string('-', 52));
+            int symbols = 0;
+            int i = 0;
+            while (i < text.Length)
+            {
+                int step = char.IsSurrogatePair(text, i) ? 2 : 1;   //емодзі займає два char
+                string symbol = text.Substring(i, step);
+                int code = step == 2 ? char.ConvertToUtf32(text, i) : (int)text[i];
+                byte[] bytes = Encoding.UTF8.GetBytes(symbol);
+                string shown = symbol == " " ? "(пробіл)" : symbol;
+                string u = "U+" + code.ToString("X4");
+                string hex = BitConverter.ToString(bytes).Replace('-', ' ');
+                Console.WriteLine($"{shown,-10}{code,9}{u,9}{bytes.Length,8}  {hex,-12}");
+                symbols++;
+                i += step;
+            }
+            Console.WriteLine();
+            Console.WriteLine($"Символів (кодових позицій): {symbols}");
+            Console.WriteLine($"Length (елементів char):    {text.Length}");
+            Console.WriteLine($"Байтів у UTF-8:             {Encoding.UTF8.GetByteCount(text)}");
+        }
+
+        //Читає рядок як є(пробіли не обрізаємо вони теж символи).
+        static void ShowCodes()
+        {
+            Console.Write("Рядок для досліду (латиниця, кирилиця, цифри, емодзі): ");
+            string text = Console.ReadLine();
+            if (string.IsNullOrEmpty(text))
+            {
+                Console.WriteLine("Порожній рядок.");
+                return;
+            }
+            Console.WriteLine();
+            PrintCodeTable(text);
+        }
+
+        //Пароль не зберігається, зберігається число з нього.
+        //Множення на 31 робить так, що «абв» і «вба» дають різні числа.
+        static int PasswordHash(string password)
+        {
+            unchecked   //переповнення int тут нормальне
+            {
+                int hash = 7;
+                for (int i = 0; i < password.Length; i++)
+                {
+                    hash = hash * 31 + (int)password[i];
+                }
+                return hash;
+            }
+        }
+
+        //Введення пароля зірочками.ReadKey(true) не показує натиснуту клавішу.
+        static string ReadPassword(string prompt)
+        {
+            Console.Write(prompt);
+            string password = "";
+            while (true)
+            {
+                ConsoleKeyInfo key = Console.ReadKey(true);
+                if (key.Key == ConsoleKey.Enter)
+                {
+                    Console.WriteLine();
+                    return password;
+                }
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    if (password.Length > 0)
+                    {
+                        password = password.Substring(0, password.Length - 1);
+                        Console.Write("\b \b");   //крок назад, пробіл, ще крок назад
+                    }
+                    continue;
+                }
+                if (char.IsControl(key.KeyChar))
+                {
+                    continue;   // Esc, Tab та інші службові клавіші ігноруємо
+                }
+                password += key.KeyChar;
+                Console.Write("*");
+            }
+        }
+
+        //Дослід:чотири пароля й їхні відбитки.
+        static void ShowHashDemo()
+        {
+            string[] passwords = { "Pass1234", "Secret77", "Pass1243", "Pass1234" };
+            string[] notes = { "перший пароль",
+                       "інший пароль",
+                       "ті самі символи, дві останні переставлено",
+                       "перший пароль удруге" };
+            int first = PasswordHash(passwords[0]);
+            Console.WriteLine($"{"№",2}  {"Пароль",-10}{"Відбиток",13}  {"Збіг із №1",-11}Пояснення");
+            Console.WriteLine(new string('-', 78));
+            for (int i = 0; i < passwords.Length; i++)
+            {
+                int hash = PasswordHash(passwords[i]);
+                string same = i == 0 ? "—" : (hash == first ? "так" : "ні");
+                Console.WriteLine($"{i + 1,2}  {passwords[i],-10}{hash,13}  {same,-11}{notes[i]}");
+            }
+        }
+
+        //меню 
         static void ShowMenu()
         {
             Console.WriteLine("Кінотеатр");
@@ -185,6 +292,8 @@ namespace Cinema
             Console.WriteLine("13-показати довідник залів");
             Console.WriteLine("14-вимкнути зал");
             Console.WriteLine("15-зведена таблиця: зали і місяці");
+            Console.WriteLine("16-дослід: коди символів і байти UTF-8");
+            Console.WriteLine("17-дослід: відбитки паролів");
             Console.WriteLine("0-вихід");
             Console.Write("Ваш вибір: ");
         }
