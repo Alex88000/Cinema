@@ -17,7 +17,8 @@ namespace Cinema
             const int SoldSeats = 60;
             const int TotalSeats = 120;
             const int Capacity = 100;
-            
+
+
             //паралельні масиви один запис=один і той самий індекс у всіх масивах
             int[] ids = new int[Capacity];              // код сеансу
             string[] titles = new string[Capacity];     // назва фільму
@@ -35,139 +36,339 @@ namespace Cinema
             bool[] catActive = new bool[CatCapacity];     // чи активний
             int catCount = 0;                             // скільки залів у довіднику
             int nextCatId = 1;                            // наступний код залу
+                                                          // користувачі: третя сутність
+            const int UserCapacity = 20;
+            int[] userIds = new int[UserCapacity];          // код користувача
+            string[] logins = new string[UserCapacity];     // логін
+            int[] hashes = new int[UserCapacity];           // відбиток пароля, не сам пароль
+            string[] fullNames = new string[UserCapacity];  // прізвище та ім'я
+            string[] roles = new string[UserCapacity];      // роль: адміністратор або користувач
+            bool[] userActive = new bool[UserCapacity];     // чи активний
+            int userCount = 0;                              // скільки користувачів
+            int nextUserId = 1;                             // наступний код
+                                                            // порожнє сховище: програма сама створює першого адміністратора
+            if (EnsureFirstAdmin(userIds, logins, hashes, fullNames, roles, userActive, UserCapacity,
+                                 ref userCount, ref nextUserId))
+            {
+                Pause();
+            }
             while (running)
             {
-                ShowMenu();
-                string choice = Normalize(Console.ReadLine());   // було Console.ReadLine()
-                Console.WriteLine();
-
-                switch (choice)                     //кожен case в один рядок 
+                int currentUser = Authenticate(userIds, logins, hashes, fullNames, roles, userActive,
+                                               UserCapacity, ref userCount, ref nextUserId);
+                if (currentUser == -1)
                 {
-                    case "1":
-                        {
-                            ShowAllSessions(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catCount);
-                            if (count > 0)
-                            {
-                                double revenue = CalculateDayRevenue(prices, sold, count);
-                                double occupancy = CalculateTotalOccupancy(sold, totals, count);
-                                Console.WriteLine($"Касовий збір за день: {revenue:F2} грн");
-                                Console.WriteLine($"Заповненість залів: {occupancy:F1}%");
-                            }
-                            Pause();
-                            break;
-                        }
-                    case "2":
-                        AddSession(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId,
-                                   catIds, catNames, catActive, catCount);
-                        Pause();
-                        break;
-                    case "3":
-                        FillTestHalls(catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId);
-                        FillTestData(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId);
-                        Pause();
-                        break;
+                    running = false;
+                    Console.WriteLine("До побачення.");
+                    break;
+                }
+                bool loggedIn = true;
+                while (loggedIn)
+                {
+                    ShowMenu();
+                    string choice = Normalize(Console.ReadLine());
+                    Console.WriteLine();
 
-                    case "4": ShowAbout(); Pause(); break;
-                    case "5":
-                        {
-                            double priceFrom = ReadDouble("Початкова ціна грн (1-1000): ", 1, 1000);
-                            double priceTo = ReadDouble("Кінцева ціна грн: ", priceFrom, 1000);
-                            double priceStep = ReadDouble("Крок ціни грн (0,5-1000): ", 0.5, 1000);
-                            Console.WriteLine();
-                            ShowCostTable(priceFrom, priceTo, priceStep, SoldSeats, TotalSeats);
+                    switch (choice)
+                    {
+                        case "1":
+                            {
+                                ShowAllSessions(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catCount);
+                                if (count > 0)
+                                {
+                                    double revenue = CalculateDayRevenue(prices, sold, count);
+                                    double occupancy = CalculateTotalOccupancy(sold, totals, count);
+                                    Console.WriteLine($"Касовий збір за день: {revenue:F2} грн");
+                                    Console.WriteLine($"Заповненість залів: {occupancy:F1}%");
+                                }
+                                Pause();
+                                break;
+                            }
+                        case "2":
+                            AddSession(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId,
+                                       catIds, catNames, catActive, catCount);
                             Pause();
                             break;
-                        }
-                    case "6":
-                        {
-                            int rows = ReadInt($"Скільки залів (1–{MaxSize}): ", 1, MaxSize);
-                            int cols = ReadInt($"Скільки сеансів на день (1–{MaxSize}): ", 1, MaxSize);
-                            ShowRevenueTable(rows, cols);
+                        case "3":
+                            FillTestHalls(catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId);
+                            FillTestData(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId);
                             Pause();
                             break;
-                        }
-                    case "7":
-                        FindByText(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catCount);
-                        Pause();
-                        break;
-                    case "8":
-                        FindByPrice(ids, titles, hallIds, dates, prices, sold, totals, count,catIds, catNames, catCount);
-                        Pause();
-                        break;
-                    case "9":
-                        ChangeSession(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catActive, catCount);
-                        Pause();
-                        break;
-                    case "10":
-                        DeleteSession(ids, titles, hallIds, dates, prices, sold, totals, ref count);
-                        Pause();
-                        break;
-                    case "11":
-                        {
-                            CalculateSummary(ids, prices, sold, totals, count,
-                                             out double dayRevenue, out double occupancyPct,
-                                             out double maxPrice, out int maxId,
-                                             out double minPrice, out int minId,
-                                             out double avgPrice);
-                            Console.WriteLine("Підсумки");
-                            if (count == 0)
+
+                        case "4": ShowAbout(); Pause(); break;
+                        case "5":
                             {
-                                Console.WriteLine("Сховище порожнє, підсумків немає.");
-                            }
-                            else
-                            {
-                                Console.WriteLine($"Кількість сеансів:    {count}");
-                                Console.WriteLine($"Касовий збір за день: {dayRevenue:F2} грн");
-                                Console.WriteLine($"Заповненість залів:   {occupancyPct:F1}%");
-                                Console.WriteLine($"Найдорожчий квиток:   {maxPrice:F2} грн (сеанс №{maxId})");
-                                Console.WriteLine($"Найдешевший квиток:   {minPrice:F2} грн (сеанс №{minId})");
-                                Console.WriteLine($"Середня ціна:         {avgPrice:F2} грн");
-                            }
-                            Pause();
-                            break;
-                        }
-                    case "12":
-                        AddCategory(catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId);
-                        Pause();
-                        break;
-                    case "13":
-                        ShowCategories(catIds, catNames, catActive, catCount);
-                        Pause();
-                        break;
-                    case "14":
-                        DisableCategory(catIds, catNames, catActive, catCount);
-                        Pause();
-                        break;
-                    case "15":
-                        {
-                            if (catCount == 0)
-                            {
-                                Console.WriteLine("Довідник залів порожній.");
-                            }
-                            else
-                            {
-                                int mode = ReadInt("Режим: 1 - кількість сеансів, 2 - касовий збір (грн): ", 1, 2);
-                                bool sumRevenue = mode == 2;
-                                double[,] grid = BuildGrid(hallIds, dates, prices, sold, count, catIds, catCount, sumRevenue);
-                                Console.WriteLine(sumRevenue ? "Касовий збір, грн: зали за місяцями" : "Кількість сеансів: зали за місяцями");
+                                double priceFrom = ReadDouble("Початкова ціна грн (1-1000): ", 1, 1000);
+                                double priceTo = ReadDouble("Кінцева ціна грн: ", priceFrom, 1000);
+                                double priceStep = ReadDouble("Крок ціни грн (0,5-1000): ", 0.5, 1000);
                                 Console.WriteLine();
-                                PrintGrid(grid, catNames);
+                                ShowCostTable(priceFrom, priceTo, priceStep, SoldSeats, TotalSeats);
+                                Pause();
+                                break;
                             }
+                        case "6":
+                            {
+                                int rows = ReadInt($"Скільки залів (1–{MaxSize}): ", 1, MaxSize);
+                                int cols = ReadInt($"Скільки сеансів на день (1–{MaxSize}): ", 1, MaxSize);
+                                ShowRevenueTable(rows, cols);
+                                Pause();
+                                break;
+                            }
+                        case "7":
+                            FindByText(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catCount);
                             Pause();
                             break;
+                        case "8":
+                            FindByPrice(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catCount);
+                            Pause();
+                            break;
+                        case "9":
+                            ChangeSession(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catActive, catCount);
+                            Pause();
+                            break;
+                        case "10":
+                            DeleteSession(ids, titles, hallIds, dates, prices, sold, totals, ref count);
+                            Pause();
+                            break;
+                        case "11":
+                            {
+                                CalculateSummary(ids, prices, sold, totals, count,
+                                                 out double dayRevenue, out double occupancyPct,
+                                                 out double maxPrice, out int maxId,
+                                                 out double minPrice, out int minId,
+                                                 out double avgPrice);
+                                Console.WriteLine("Підсумки");
+                                if (count == 0)
+                                {
+                                    Console.WriteLine("Сховище порожнє, підсумків немає.");
+                                }
+                                else
+                                {
+                                    Console.WriteLine($"Кількість сеансів:    {count}");
+                                    Console.WriteLine($"Касовий збір за день: {dayRevenue:F2} грн");
+                                    Console.WriteLine($"Заповненість залів:   {occupancyPct:F1}%");
+                                    Console.WriteLine($"Найдорожчий квиток:   {maxPrice:F2} грн (сеанс №{maxId})");
+                                    Console.WriteLine($"Найдешевший квиток:   {minPrice:F2} грн (сеанс №{minId})");
+                                    Console.WriteLine($"Середня ціна:         {avgPrice:F2} грн");
+                                }
+                                Pause();
+                                break;
+                            }
+                        case "12":
+                            AddCategory(catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId);
+                            Pause();
+                            break;
+                        case "13":
+                            ShowCategories(catIds, catNames, catActive, catCount);
+                            Pause();
+                            break;
+                        case "14":
+                            DisableCategory(catIds, catNames, catActive, catCount);
+                            Pause();
+                            break;
+                        case "15":
+                            {
+                                if (catCount == 0)
+                                {
+                                    Console.WriteLine("Довідник залів порожній.");
+                                }
+                                else
+                                {
+                                    int mode = ReadInt("Режим: 1 - кількість сеансів, 2 - касовий збір (грн): ", 1, 2);
+                                    bool sumRevenue = mode == 2;
+                                    double[,] grid = BuildGrid(hallIds, dates, prices, sold, count, catIds, catCount, sumRevenue);
+                                    Console.WriteLine(sumRevenue ? "Касовий збір, грн: зали за місяцями" : "Кількість сеансів: зали за місяцями");
+                                    Console.WriteLine();
+                                    PrintGrid(grid, catNames);
+                                }
+                                Pause();
+                                break;
 
-                        }
-                    case "16": ShowCodes(); Pause(); break;
-                    case "17": ShowHashDemo(); Pause(); break;
+                            }
+                        case "16": ShowCodes(); Pause(); break;
+                        case "17": ShowHashDemo(); Pause(); break;
 
-                    case "0": running = false; Console.WriteLine("До побачення."); break;
-                    default:
-                        Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
-                        Pause();
-                        break;
+                        case "0": loggedIn = false; Console.WriteLine("Вихід з облікового запису."); Pause(); break;
+                        default:
+                            Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
+                            Pause();
+                            break;
+                    }
                 }
             }
         }
+        const string RoleAdmin = "адміністратор";
+        const string RoleUser = "користувач";
+
+        //місце де пишуться масиви користувачів. false якщо сховище заповнене.
+        static bool AddUserRecord(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                                  string[] roles, bool[] userActive, int userCapacity,
+                                  ref int userCount, ref int nextUserId,
+                                  string login, int hash, string fullName, string role)
+        {
+            if (userCount == userCapacity)
+            {
+                return false;
+            }
+            userIds[userCount] = nextUserId;
+            logins[userCount] = login;
+            hashes[userCount] = hash;          //пароль не зберігаємо,лише відбиток
+            fullNames[userCount] = fullName;
+            roles[userCount] = role;
+            userActive[userCount] = true;
+            userCount++;
+            nextUserId++;
+            return true;
+        }
+
+        //Порожнє сховище. програма сама створює першого адміністратора.
+        static bool EnsureFirstAdmin(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                                     string[] roles, bool[] userActive, int userCapacity,
+                                     ref int userCount, ref int nextUserId)
+        {
+            if (userCount > 0)
+            {
+                return false;
+            }
+            AddUserRecord(userIds, logins, hashes, fullNames, roles, userActive, userCapacity,
+                          ref userCount, ref nextUserId,
+                          "admin", PasswordHash("admin123"), "Адміністратор системи", RoleAdmin);
+            Console.WriteLine("Сховище користувачів порожнє. Створено першого адміністратора.");
+            Console.WriteLine("Логін: admin, пароль: admin123.");
+            return true;
+        }
+
+        //Логін. літери цифри й _ без пробілів.
+        static bool IsValidLogin(string value)
+        {
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (!char.IsLetterOrDigit(c) && c != '_')
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        static string ReadLogin(string prompt, int minLength, int maxLength)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string value = Normalize(Console.ReadLine());
+                if (value.Length < minLength || value.Length > maxLength)
+                {
+                    Console.WriteLine($"Помилка: від {minLength} до {maxLength} символів.");
+                    continue;
+                }
+                if (!IsValidLogin(value))
+                {
+                    Console.WriteLine("Помилка: лише літери, цифри й підкреслення, без пробілів.");
+                    continue;
+                }
+                return value;
+            }
+        }
+
+        //Реєстрація.Роль не питаємо вона завжди "користувач".
+        static bool Register(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                             string[] roles, bool[] userActive, int userCapacity,
+                             ref int userCount, ref int nextUserId)
+        {
+            if (userCount == userCapacity)
+            {
+                Console.WriteLine("Більше користувачів додати не можна.");
+                return false;
+            }
+            string login = ReadLogin("Логін (3-20 символів): ", 3, 20);
+            for (int i = 0; i < userCount; i++)
+            {
+                if (string.Equals(logins[i], login, StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine("Такий логін уже зайнятий.");
+                    return false;
+                }
+            }
+            string password = ReadPassword("Пароль (щонайменше 4 символи): ");
+            if (password.Length < 4)
+            {
+                Console.WriteLine("Пароль закороткий.");
+                return false;
+            }
+            string fullName = ReadName("Прізвище та ім'я: ", 40);
+            AddUserRecord(userIds, logins, hashes, fullNames, roles, userActive, userCapacity,
+                          ref userCount, ref nextUserId,
+                          login, PasswordHash(password), fullName, RoleUser);
+            Console.WriteLine($"Користувача {login} створено.");
+            return true;
+        }
+
+        //Вхід. Повертає позицію користувача або -1.
+        //Повідомлення одне на обидва випадки, щоб не підказувати, які логіни існують.
+        static int Login(string[] logins, int[] hashes, bool[] userActive, int userCount)
+        {
+            string login = ReadText("Логін: ");
+            string password = ReadPassword("Пароль: ");
+            int hash = PasswordHash(password);
+            for (int i = 0; i < userCount; i++)
+            {
+                if (string.Equals(logins[i], login, StringComparison.OrdinalIgnoreCase)
+                    && hashes[i] == hash
+                    && userActive[i])
+                {
+                    return i;
+                }
+            }
+            Console.WriteLine("Неправильний логін або пароль.");
+            return -1;
+        }
+
+        //Стартовий екран.До входу жодна дія меню недоступна.
+        //Повертає позицію користувача що увійшов або -1 (вихід із програми).
+        static int Authenticate(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                                string[] roles, bool[] userActive, int userCapacity,
+                                ref int userCount, ref int nextUserId)
+        {
+            while (true)
+            {
+                Console.WriteLine("Кінотеатр: вхід");
+                Console.WriteLine("1-увійти");
+                Console.WriteLine("2-зареєструватися");
+                Console.WriteLine("0-вихід із програми");
+                Console.Write("Ваш вибір: ");
+                string choice = Normalize(Console.ReadLine());
+                Console.WriteLine();
+                if (choice == "1")
+                {
+                    int index = Login(logins, hashes, userActive, userCount);
+                    if (index != -1)
+                    {
+                        Console.WriteLine($"Вхід виконано: {fullNames[index]} ({roles[index]}).");
+                        Pause();
+                        return index;
+                    }
+                    Pause();
+                }
+                else if (choice == "2")
+                {
+                    Register(userIds, logins, hashes, fullNames, roles, userActive, userCapacity,
+                             ref userCount, ref nextUserId);
+                    Pause();
+                }
+                else if (choice == "0")
+                {
+                    return -1;
+                }
+                else
+                {
+                    Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
+                    Pause();
+                }
+            }
+        }
+
         //Таблиця:символ, його код Unicode і скільки байтів він займає в UTF-8.
         static void PrintCodeTable(string text)
         {
