@@ -17,6 +17,7 @@ namespace Cinema
             const int SoldSeats = 60;
             const int TotalSeats = 120;
             const int Capacity = 100;
+            
 
 
             //паралельні масиви один запис=один і той самий індекс у всіх масивах
@@ -62,10 +63,11 @@ namespace Cinema
                     Console.WriteLine("До побачення.");
                     break;
                 }
+                string role = roles[currentUser];   // роль того, хто увійшов
                 bool loggedIn = true;
                 while (loggedIn)
                 {
-                    ShowMenu();
+                    ShowMenu(logins[currentUser], role);
                     string choice = Normalize(Console.ReadLine());
                     Console.WriteLine();
 
@@ -86,12 +88,12 @@ namespace Cinema
                             }
                         case "2":
                             AddSession(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId,
-                                       catIds, catNames, catActive, catCount);
+                                       catIds, catNames, catActive, catCount, role);
                             Pause();
                             break;
                         case "3":
-                            FillTestHalls(catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId);
-                            FillTestData(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId);
+                            FillTestHalls(catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId, role);
+                            FillTestData(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId, role);
                             Pause();
                             break;
 
@@ -123,11 +125,11 @@ namespace Cinema
                             Pause();
                             break;
                         case "9":
-                            ChangeSession(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catActive, catCount);
+                            ChangeSession(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catActive, catCount, role);
                             Pause();
                             break;
                         case "10":
-                            DeleteSession(ids, titles, hallIds, dates, prices, sold, totals, ref count);
+                            DeleteSession(ids, titles, hallIds, dates, prices, sold, totals, ref count, role);
                             Pause();
                             break;
                         case "11":
@@ -155,7 +157,7 @@ namespace Cinema
                                 break;
                             }
                         case "12":
-                            AddCategory(catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId);
+                            AddCategory(catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId, role);
                             Pause();
                             break;
                         case "13":
@@ -163,7 +165,7 @@ namespace Cinema
                             Pause();
                             break;
                         case "14":
-                            DisableCategory(catIds, catNames, catActive, catCount);
+                            DisableCategory(catIds, catNames, catActive, catCount, role);
                             Pause();
                             break;
                         case "15":
@@ -187,6 +189,7 @@ namespace Cinema
                             }
                         case "16": ShowCodes(); Pause(); break;
                         case "17": ShowHashDemo(); Pause(); break;
+                        case "18": ChangePassword(currentUser, hashes); Pause(); break;
 
                         case "0": loggedIn = false; Console.WriteLine("Вихід з облікового запису."); Pause(); break;
                         default:
@@ -199,6 +202,52 @@ namespace Cinema
         }
         const string RoleAdmin = "адміністратор";
         const string RoleUser = "користувач";
+        static bool IsAdmin(string role)
+        {
+            return role == RoleAdmin;
+        }
+
+        //Перевірка прав усередині самої дії.Сховати пункт меню мало
+        //метод має відмовити сам навіть якщо його викликали в обхід меню.
+        static bool RequireAdmin(string role)
+        {
+            if (IsAdmin(role))
+            {
+                return true;
+            }
+            Console.WriteLine("Відмовлено: ця дія доступна лише адміністратору.");
+            return false;
+        }
+
+        //Зміна пароля:поточний потім двічі новий.
+        static void ChangePassword(int userIndex, int[] hashes)
+        {
+            string current = ReadPassword("Поточний пароль: ");
+            if (PasswordHash(current) != hashes[userIndex])
+            {
+                Console.WriteLine("Поточний пароль неправильний.");
+                return;
+            }
+            string first = ReadPassword("Новий пароль (щонайменше 4 символи): ");
+            if (first.Length < 4)
+            {
+                Console.WriteLine("Пароль закороткий.");
+                return;
+            }
+            string second = ReadPassword("Повторіть новий пароль: ");
+            if (first != second)
+            {
+                Console.WriteLine("Паролі не збіглися. Пароль не змінено.");
+                return;
+            }
+            if (PasswordHash(first) == hashes[userIndex])
+            {
+                Console.WriteLine("Новий пароль збігається з поточним.");
+                return;
+            }
+            hashes[userIndex] = PasswordHash(first);
+            Console.WriteLine("Пароль змінено.");
+        }
 
         //місце де пишуться масиви користувачів. false якщо сховище заповнене.
         static bool AddUserRecord(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
@@ -325,8 +374,8 @@ namespace Cinema
             return -1;
         }
 
-        //Стартовий екран.До входу жодна дія меню недоступна.
-        //Повертає позицію користувача що увійшов або -1 (вихід із програми).
+        //Стартовий екран. До входу жодна дія меню недоступна.
+        //Повертає позицію користувача що увійшов, або -1 (вихід із програми).
         static int Authenticate(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
                                 string[] roles, bool[] userActive, int userCapacity,
                                 ref int userCount, ref int nextUserId)
@@ -475,27 +524,30 @@ namespace Cinema
         }
 
         //меню 
-        static void ShowMenu()
+        //меню залежить від ролі
+        static void ShowMenu(string login, string role)
         {
-            Console.WriteLine("Кінотеатр");
+            bool admin = IsAdmin(role);
+            Console.WriteLine($"Кінотеатр. Ви увійшли як {login} ({role})");
             Console.WriteLine("1-показати всі сеанси");
-            Console.WriteLine("2-додати сеанс");
-            Console.WriteLine("3-заповнити тестовими даними");
+            if (admin) Console.WriteLine("2-додати сеанс");
+            if (admin) Console.WriteLine("3-заповнити тестовими даними");
             Console.WriteLine("4-довідка про програму");
             Console.WriteLine("5-вартість квитків");
             Console.WriteLine("6-можлива виручка");
             Console.WriteLine("7-пошук за текстом (назва, зал)");
             Console.WriteLine("8-пошук за діапазоном ціни");
-            Console.WriteLine("9-змінити сеанс");
-            Console.WriteLine("10-видалити сеанс");
+            if (admin) Console.WriteLine("9-змінити сеанс");
+            if (admin) Console.WriteLine("10-видалити сеанс");
             Console.WriteLine("11-підсумки");
-            Console.WriteLine("12-додати зал");
+            if (admin) Console.WriteLine("12-додати зал");
             Console.WriteLine("13-показати довідник залів");
-            Console.WriteLine("14-вимкнути зал");
+            if (admin) Console.WriteLine("14-вимкнути зал");
             Console.WriteLine("15-зведена таблиця: зали і місяці");
             Console.WriteLine("16-дослід: коди символів і байти UTF-8");
             Console.WriteLine("17-дослід: відбитки паролів");
-            Console.WriteLine("0-вихід");
+            Console.WriteLine("18-змінити пароль");
+            Console.WriteLine("0-вийти з облікового запису");
             Console.Write("Ваш вибір: ");
         }
 
@@ -614,8 +666,12 @@ namespace Cinema
         //збір все в локальні змінні і потім пишемо в масиви
         static void AddSession(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
                                double[] prices, int[] sold, int[] totals,
-                               int capacity, ref int count, ref int nextId, int[] catIds, string[] catNames, bool[] catActive, int catCount)
+                                                             int capacity, ref int count, ref int nextId, int[] catIds, string[] catNames, bool[] catActive, int catCount, string role)
         {
+            if (!RequireAdmin(role))
+            {
+                return;
+            }
             int hallId = ChooseHall(catIds, catNames, catActive, catCount);
             if (hallId == -1)
             {
@@ -953,8 +1009,12 @@ namespace Cinema
         //6 готових записів без запитань
         static void FillTestData(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
                                  double[] prices, int[] sold, int[] totals,
-                                 int capacity, ref int count, ref int nextId)
+                                                                 int capacity, ref int count, ref int nextId, string role)
         {
+            if (!RequireAdmin(role))
+            {
+                return;
+            }
             if (count + 6 > capacity)
             {
                 Console.WriteLine("Недостатньо місця для тестових даних.");
@@ -1048,8 +1108,12 @@ namespace Cinema
         }
         //Додавання залу:назва унікальна,порівнюємо без урахування регістру
         static void AddCategory(int[] catIds, string[] catNames, bool[] catActive,
-                                int catCapacity, ref int catCount, ref int nextCatId)
+                                                                int catCapacity, ref int catCount, ref int nextCatId, string role)
         {
+            if (!RequireAdmin(role))
+            {
+                return;
+            }
             if (catCount == catCapacity)
             {
                 Console.WriteLine("Довідник заповнений.");
@@ -1110,8 +1174,12 @@ namespace Cinema
         }
 
         //Вимикаємо а не видаляємо.старі записи не втратять назву залу
-        static void DisableCategory(int[] catIds, string[] catNames, bool[] catActive, int catCount)
+        static void DisableCategory(int[] catIds, string[] catNames, bool[] catActive, int catCount, string role)
         {
+            if (!RequireAdmin(role))
+            {
+                return;
+            }
             if (catCount == 0)
             {
                 Console.WriteLine("Довідник порожній.");
@@ -1178,8 +1246,12 @@ namespace Cinema
 
         //Тестові зали. лише якщо довідник порожній
         static void FillTestHalls(int[] catIds, string[] catNames, bool[] catActive,
-                                  int catCapacity, ref int catCount, ref int nextCatId)
+                                                                    int catCapacity, ref int catCount, ref int nextCatId, string role)
         {
+            if (!IsAdmin(role))
+            {
+                return;
+            }
             if (catCount > 0)
             {
                 return;
@@ -1192,8 +1264,12 @@ namespace Cinema
 
         //Видалення зсуваємо всі паралельні масиви вліво й зменшуємо count
         static void DeleteSession(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
-                                  double[] prices, int[] sold, int[] totals, ref int count)
+                                                                    double[] prices, int[] sold, int[] totals, ref int count, string role)
         {
+            if (!RequireAdmin(role))
+            {
+                return;
+            }
             if (count == 0)
             {
                 Console.WriteLine("Сховище порожнє.");
@@ -1229,8 +1305,12 @@ namespace Cinema
 
         //Зміна запису.показує поточні значення.порожній Enter лишає поле як було
         static void ChangeSession(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
-                                  double[] prices, int[] sold, int[] totals, int count, int[] catIds, string[] catNames, bool[] catActive, int catCount)
+                                                                    double[] prices, int[] sold, int[] totals, int count, int[] catIds, string[] catNames, bool[] catActive, int catCount, string role)
         {
+            if (!RequireAdmin(role))
+            {
+                return;
+            }
             if (count == 0)
             {
                 Console.WriteLine("Сховище порожнє.");
