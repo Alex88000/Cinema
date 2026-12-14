@@ -49,6 +49,9 @@ namespace Cinema
             int userCount = 0;                              // скільки користувачів
             int nextUserId = 1;                             // наступний код
             ShowDataPaths();
+            LoadAll(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId,
+                    catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId,
+                    userIds, logins, hashes, fullNames, roles, userActive, UserCapacity, ref userCount, ref nextUserId);
             Pause();
             // порожнє сховище: програма сама створює першого адміністратора
             if (EnsureFirstAdmin(userIds, logins, hashes, fullNames, roles, userActive, UserCapacity,
@@ -199,6 +202,29 @@ namespace Cinema
                                     userIds, logins, hashes, fullNames, roles, userActive, userCount);
                             Pause();
                             break;
+                        case "20":
+                            {
+                                if (RequireAdmin(role))
+                                {
+                                    string loginBefore = logins[currentUser];
+                                    LoadAll(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId,
+                                            catIds, catNames, catActive, CatCapacity, ref catCount, ref nextCatId,
+                                            userIds, logins, hashes, fullNames, roles, userActive, UserCapacity,
+                                            ref userCount, ref nextUserId);
+                                    currentUser = FindUserByLogin(logins, userCount, loginBefore);
+                                    if (currentUser == -1 || !userActive[currentUser])
+                                    {
+                                        Console.WriteLine("Вашого облікового запису у файлі немає або його вимкнено. Увійдіть заново.");
+                                        loggedIn = false;
+                                    }
+                                    else
+                                    {
+                                        role = roles[currentUser];
+                                    }
+                                }
+                                Pause();
+                                break;
+                            }
 
                         case "0": loggedIn = false; Console.WriteLine("Вихід з облікового запису."); Pause(); break;
                         default:
@@ -631,6 +657,224 @@ namespace Cinema
             bool okRec = SaveRecords(ids, titles, hallIds, dates, prices, sold, totals, count);
             return okCat && okUsers && okRec;
         }
+        //Повертає рядки файлу або null, якщо файлу немає чи його не вдалося прочитати
+        static string[] ReadLines(string fileName)
+        {
+            string path = PathTo(fileName);
+            if (!File.Exists(path))
+            {
+                Console.WriteLine($"Файл {fileName} не знайдено, дані не змінено (при першому запуску це нормально).");
+                return null;
+            }
+            try
+            {
+                return File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати {fileName}: {e.Message}");
+                return null;
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати {fileName}: {e.Message}");
+                return null;
+            }
+        }
+
+        static int FindUserByLogin(string[] logins, int userCount, string login)
+        {
+            for (int i = 0; i < userCount; i++)
+            {
+                if (string.Equals(logins[i], login, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+        static bool TryParseCategory(string line, out int id, out string name, out bool active)
+        {
+            id = 0; name = ""; active = false;
+            string[] parts = line.Split(';');
+            if (parts.Length != 3) return false;                       // битий рядок
+            if (!int.TryParse(parts[0], out id) || id < 1) return false;
+            if (CheckName(parts[1], 12) != null) return false;
+            if (parts[2] != "0" && parts[2] != "1") return false;
+            name = parts[1];
+            active = parts[2] == "1";
+            return true;
+        }
+
+        static bool TryParseUser(string line, out int id, out string login, out int hash,
+                                 out string fullName, out string role, out bool active)
+        {
+            id = 0; login = ""; hash = 0; fullName = ""; role = ""; active = false;
+            string[] parts = line.Split(';');
+            if (parts.Length != 6) return false;
+            if (!int.TryParse(parts[0], out id) || id < 1) return false;
+            if (parts[1].Length < 3 || parts[1].Length > 20 || !IsValidLogin(parts[1])) return false;
+            if (!int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out hash)) return false;
+            if (CheckName(parts[3], 40) != null) return false;
+            if (parts[4] != RoleAdmin && parts[4] != RoleUser) return false;
+            if (parts[5] != "0" && parts[5] != "1") return false;
+            login = parts[1];
+            fullName = parts[3];
+            role = parts[4];
+            active = parts[5] == "1";
+            return true;
+        }
+
+        static bool TryParseSession(string line, out int id, out string title, out int hallId,
+                                    out DateTime date, out double price, out int soldSeats, out int totalSeats)
+        {
+            id = 0; title = ""; hallId = 0; date = DateTime.MinValue;
+            price = 0; soldSeats = 0; totalSeats = 0;
+            string[] parts = line.Split(';');
+            if (parts.Length != 7) return false;
+            if (!int.TryParse(parts[0], out id) || id < 1) return false;
+            if (CheckName(parts[1], 60) != null) return false;
+            if (!int.TryParse(parts[2], out hallId) || hallId < 1) return false;
+            if (!DateTime.TryParseExact(parts[3], "dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture,
+                                        DateTimeStyles.None, out date)) return false;
+            if (!double.TryParse(parts[4], NumberStyles.Float, CultureInfo.InvariantCulture, out price)) return false;
+            if (!(price >= 1 && price <= 1000)) return false;           // так відсіюється і NaN
+            if (!int.TryParse(parts[5], out soldSeats) || !int.TryParse(parts[6], out totalSeats)) return false;
+            if (totalSeats < 1 || totalSeats > 500 || soldSeats < 0 || soldSeats > totalSeats) return false;
+            title = parts[1];
+            return true;
+        }
+        static bool LoadCategories(int[] catIds, string[] catNames, bool[] catActive,
+                           int catCapacity, ref int catCount, ref int nextCatId)
+        {
+            string[] lines = ReadLines(CategoriesFile);
+            if (lines == null) return false;
+            catCount = 0;                       //без цього записи подвоїлись би
+            int maxId = 0;
+            int bad = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0) continue;     //порожній останній рядок
+                if (catCount == catCapacity)
+                {
+                    Console.WriteLine("У файлі більше залів, ніж уміщає довідник. Решту пропущено.");
+                    break;
+                }
+                if (!TryParseCategory(lines[i], out int id, out string name, out bool active)
+                    || CategoryIndex(catIds, catCount, id) != -1)
+                {
+                    bad++;
+                    continue;
+                }
+                catIds[catCount] = id;
+                catNames[catCount] = name;
+                catActive[catCount] = active;
+                catCount++;
+                if (id > maxId) maxId = id;
+            }
+            nextCatId = maxId + 1;              //наступний код не збігається з наявними
+            Console.WriteLine($"Завантажено залів: {catCount}.");
+            if (bad > 0) Console.WriteLine($"Пропущено пошкоджених рядків: {bad}.");
+            return true;
+        }
+
+        static bool LoadUsers(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                              string[] roles, bool[] userActive, int userCapacity,
+                              ref int userCount, ref int nextUserId)
+        {
+            string[] lines = ReadLines(UsersFile);
+            if (lines == null) return false;
+            userCount = 0;
+            int maxId = 0;
+            int bad = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0) continue;
+                if (userCount == userCapacity)
+                {
+                    Console.WriteLine("У файлі більше користувачів, ніж уміщає сховище. Решту пропущено.");
+                    break;
+                }
+                if (!TryParseUser(lines[i], out int id, out string login, out int hash,
+                                  out string fullName, out string role, out bool active)
+                    || FindIndexById(userIds, userCount, id) != -1
+                    || FindUserByLogin(logins, userCount, login) != -1)
+                {
+                    bad++;
+                    continue;
+                }
+                userIds[userCount] = id;
+                logins[userCount] = login;
+                hashes[userCount] = hash;
+                fullNames[userCount] = fullName;
+                roles[userCount] = role;
+                userActive[userCount] = active;
+                userCount++;
+                if (id > maxId) maxId = id;
+            }
+            nextUserId = maxId + 1;
+            Console.WriteLine($"Завантажено користувачів: {userCount}.");
+            if (bad > 0) Console.WriteLine($"Пропущено пошкоджених рядків: {bad}.");
+            return true;
+        }
+
+        static bool LoadRecords(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                                double[] prices, int[] sold, int[] totals,
+                                int capacity, ref int count, ref int nextId,
+                                int[] catIds, int catCount)
+        {
+            string[] lines = ReadLines(RecordsFile);
+            if (lines == null) return false;
+            count = 0;
+            int maxId = 0;
+            int bad = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0) continue;
+                if (count == capacity)
+                {
+                    Console.WriteLine("У файлі більше сеансів, ніж уміщає сховище. Решту пропущено.");
+                    break;
+                }
+                //код залу звіряємо з довідником, тому довідник має бути завантажений раніше
+                if (!TryParseSession(lines[i], out int id, out string title, out int hallId,
+                                     out DateTime date, out double price, out int soldSeats, out int totalSeats)
+                    || CategoryIndex(catIds, catCount, hallId) == -1
+                    || FindIndexById(ids, count, id) != -1)
+                {
+                    bad++;
+                    continue;
+                }
+                ids[count] = id;
+                titles[count] = title;
+                hallIds[count] = hallId;
+                dates[count] = date;
+                prices[count] = price;
+                sold[count] = soldSeats;
+                totals[count] = totalSeats;
+                count++;
+                if (id > maxId) maxId = id;
+            }
+            nextId = maxId + 1;
+            Console.WriteLine($"Завантажено сеансів: {count}.");
+            if (bad > 0) Console.WriteLine($"Пропущено пошкоджених рядків: {bad}.");
+            return true;
+        }
+        static void LoadAll(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                    double[] prices, int[] sold, int[] totals,
+                    int capacity, ref int count, ref int nextId,
+                    int[] catIds, string[] catNames, bool[] catActive,
+                    int catCapacity, ref int catCount, ref int nextCatId,
+                    int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                    string[] roles, bool[] userActive,
+                    int userCapacity, ref int userCount, ref int nextUserId)
+        {
+            LoadCategories(catIds, catNames, catActive, catCapacity, ref catCount, ref nextCatId);
+            LoadUsers(userIds, logins, hashes, fullNames, roles, userActive, userCapacity,
+                      ref userCount, ref nextUserId);
+            LoadRecords(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
+                        catIds, catCount);
+        }
 
         //меню 
         //меню залежить від ролі
@@ -657,6 +901,7 @@ namespace Cinema
             Console.WriteLine("17-дослід: відбитки паролів");
             Console.WriteLine("18-змінити пароль");
             Console.WriteLine("19-зберегти дані у файли");
+            if (admin) Console.WriteLine("20-завантажити дані з файлів");
             Console.WriteLine("0-вийти з облікового запису");
             Console.Write("Ваш вибір: ");
         }
