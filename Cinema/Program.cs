@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Globalization;
 using System.Text;
+using System.IO;
 
 
 namespace Cinema
@@ -47,7 +48,9 @@ namespace Cinema
             bool[] userActive = new bool[UserCapacity];     // чи активний
             int userCount = 0;                              // скільки користувачів
             int nextUserId = 1;                             // наступний код
-                                                            // порожнє сховище: програма сама створює першого адміністратора
+            ShowDataPaths();
+            Pause();
+            // порожнє сховище: програма сама створює першого адміністратора
             if (EnsureFirstAdmin(userIds, logins, hashes, fullNames, roles, userActive, UserCapacity,
                                  ref userCount, ref nextUserId))
             {
@@ -190,6 +193,12 @@ namespace Cinema
                         case "16": ShowCodes(); Pause(); break;
                         case "17": ShowHashDemo(); Pause(); break;
                         case "18": ChangePassword(currentUser, hashes); Pause(); break;
+                        case "19":
+                            SaveAll(ids, titles, hallIds, dates, prices, sold, totals, count,
+                                    catIds, catNames, catActive, catCount,
+                                    userIds, logins, hashes, fullNames, roles, userActive, userCount);
+                            Pause();
+                            break;
 
                         case "0": loggedIn = false; Console.WriteLine("Вихід з облікового запису."); Pause(); break;
                         default:
@@ -522,6 +531,106 @@ namespace Cinema
                 Console.WriteLine($"{i + 1,2}  {passwords[i],-10}{hash,13}  {same,-11}{notes[i]}");
             }
         }
+        const string RecordsFile = "records.txt";
+        const string CategoriesFile = "categories.txt";
+        const string UsersFile = "users.txt";
+
+        //Файл лежить у робочій папці програми (bin\Debug\net8.0), а не поруч із кодом
+        static string PathTo(string name)
+        {
+            return Path.Combine(AppContext.BaseDirectory, name);
+        }
+
+        static void ShowDataPaths()
+        {
+            Console.WriteLine("Файли даних:");
+            Console.WriteLine("  " + PathTo(CategoriesFile));
+            Console.WriteLine("  " + PathTo(UsersFile));
+            Console.WriteLine("  " + PathTo(RecordsFile));
+        }
+
+        //Один виклик WriteAllLines на весь файл: він затирає попередній вміст.
+        // Помилка (файл відкрито в іншій програмі. папка лише для читання) не валить програму.
+        static bool WriteLines(string fileName, string[] lines)
+        {
+            try
+            {
+                File.WriteAllLines(PathTo(fileName), lines, Encoding.UTF8);
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти {fileName}: {e.Message}");
+                return false;
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти {fileName}: {e.Message}");
+                return false;
+            }
+        }
+        static bool SaveCategories(int[] catIds, string[] catNames, bool[] catActive, int catCount)
+        {
+            string[] lines = new string[catCount];
+            for (int i = 0; i < catCount; i++)
+            {
+                lines[i] = catIds[i] + ";" + catNames[i] + ";" + (catActive[i] ? "1" : "0");
+            }
+            if (!WriteLines(CategoriesFile, lines))
+            {
+                return false;
+            }
+            Console.WriteLine($"Збережено залів: {catCount}.");
+            return true;
+        }
+
+        static bool SaveUsers(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                              string[] roles, bool[] userActive, int userCount)
+        {
+            string[] lines = new string[userCount];
+            for (int i = 0; i < userCount; i++)
+            {
+                lines[i] = userIds[i] + ";" + logins[i] + ";"
+                         + hashes[i].ToString(CultureInfo.InvariantCulture) + ";"
+                         + fullNames[i] + ";" + roles[i] + ";" + (userActive[i] ? "1" : "0");
+            }
+            if (!WriteLines(UsersFile, lines))
+            {
+                return false;
+            }
+            Console.WriteLine($"Збережено користувачів: {userCount}.");
+            return true;
+        }
+
+        static bool SaveRecords(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                                double[] prices, int[] sold, int[] totals, int count)
+        {
+            string[] lines = new string[count];
+            for (int i = 0; i < count; i++)
+            {
+                lines[i] = ids[i] + ";" + titles[i] + ";" + hallIds[i] + ";"
+                         + dates[i].ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) + ";"   //формат дати явний
+                         + prices[i].ToString(CultureInfo.InvariantCulture) + ";"                      //дробове з крапкою
+                         + sold[i] + ";" + totals[i];
+            }
+            if (!WriteLines(RecordsFile, lines))
+            {
+                return false;
+            }
+            Console.WriteLine($"Збережено сеансів: {count}.");
+            return true;
+        }
+        static bool SaveAll(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                    double[] prices, int[] sold, int[] totals, int count,
+                    int[] catIds, string[] catNames, bool[] catActive, int catCount,
+                    int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                    string[] roles, bool[] userActive, int userCount)
+        {
+            bool okCat = SaveCategories(catIds, catNames, catActive, catCount);
+            bool okUsers = SaveUsers(userIds, logins, hashes, fullNames, roles, userActive, userCount);
+            bool okRec = SaveRecords(ids, titles, hallIds, dates, prices, sold, totals, count);
+            return okCat && okUsers && okRec;
+        }
 
         //меню 
         //меню залежить від ролі
@@ -547,6 +656,7 @@ namespace Cinema
             Console.WriteLine("16-дослід: коди символів і байти UTF-8");
             Console.WriteLine("17-дослід: відбитки паролів");
             Console.WriteLine("18-змінити пароль");
+            Console.WriteLine("19-зберегти дані у файли");
             Console.WriteLine("0-вийти з облікового запису");
             Console.Write("Ваш вибір: ");
         }
