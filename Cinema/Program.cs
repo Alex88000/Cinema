@@ -65,6 +65,23 @@ namespace Cinema
                                                UserCapacity, ref userCount, ref nextUserId);
                 if (currentUser == -1)
                 {
+                    if (currentUser == -1)
+                    {
+                        if (hasUnsavedChanges)
+                        {
+                            Console.Write("Є незбережені зміни. Зберегти перед виходом? (так/ні): ");
+                            string answer = Console.ReadLine();
+                            if (answer != null && answer.Trim().ToLower() == "так")
+                            {
+                                SaveAll(ids, titles, hallIds, dates, prices, sold, totals, count,
+                                        catIds, catNames, catActive, catCount,
+                                        userIds, logins, hashes, fullNames, roles, userActive, userCount);
+                            }
+                        }
+                        running = false;
+                        Console.WriteLine("До побачення.");
+                        break;
+                    }
                     running = false;
                     Console.WriteLine("До побачення.");
                     break;
@@ -235,6 +252,7 @@ namespace Cinema
                 }
             }
         }
+        static bool hasUnsavedChanges = false;   //є зміни після останнього збереження чи завантаження
         const string RoleAdmin = "адміністратор";
         const string RoleUser = "користувач";
         static bool IsAdmin(string role)
@@ -248,6 +266,8 @@ namespace Cinema
         {
             if (IsAdmin(role))
             {
+                // AddRecord, AddCategoryRecord, AddUserRecord: перед return true;
+                hasUnsavedChanges = true;
                 return true;
             }
             Console.WriteLine("Відмовлено: ця дія доступна лише адміністратору.");
@@ -281,6 +301,7 @@ namespace Cinema
                 return;
             }
             hashes[userIndex] = PasswordHash(first);
+            hasUnsavedChanges = true;
             Console.WriteLine("Пароль змінено.");
         }
 
@@ -655,7 +676,12 @@ namespace Cinema
             bool okCat = SaveCategories(catIds, catNames, catActive, catCount);
             bool okUsers = SaveUsers(userIds, logins, hashes, fullNames, roles, userActive, userCount);
             bool okRec = SaveRecords(ids, titles, hallIds, dates, prices, sold, totals, count);
-            return okCat && okUsers && okRec;
+            bool ok = okCat && okUsers && okRec;
+            if (ok)
+            {
+                hasUnsavedChanges = false;   // скидає саме збереження
+            }
+            return ok;
         }
         //Повертає рядки файлу або null, якщо файлу немає чи його не вдалося прочитати
         static string[] ReadLines(string fileName)
@@ -874,6 +900,15 @@ namespace Cinema
                       ref userCount, ref nextUserId);
             LoadRecords(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
                         catIds, catCount);
+            bool okCat = LoadCategories(catIds, catNames, catActive, catCapacity, ref catCount, ref nextCatId);
+            bool okUsers = LoadUsers(userIds, logins, hashes, fullNames, roles, userActive, userCapacity,
+                                     ref userCount, ref nextUserId);
+            bool okRec = LoadRecords(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
+                                     catIds, catCount);
+            if (okCat && okUsers && okRec)
+            {
+                hasUnsavedChanges = false;   // пам'ять збігається з файлами
+            }
         }
 
         //меню 
@@ -1554,6 +1589,7 @@ namespace Cinema
                 return;
             }
             catActive[index] = false;
+            hasUnsavedChanges = true;
             Console.WriteLine($"Зал «{catNames[index]}» вимкнено.");
         }
         //Показує активні зали, повертає їх кількість
@@ -1655,6 +1691,7 @@ namespace Cinema
                 totals[i] = totals[i + 1];
             }
             count--;
+            hasUnsavedChanges = true;
             Console.WriteLine($"Сеанс №{id} видалено. Лишилося записів: {count}.");
         }
 
@@ -1712,6 +1749,7 @@ namespace Cinema
             prices[index] = price;
             totals[index] = totalSeats;
             sold[index] = soldSeats;
+            hasUnsavedChanges = true;
             Console.WriteLine($"Сеанс №{id} змінено.");
         }
 
