@@ -243,6 +243,11 @@ namespace Cinema
                             ExportCsv(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catCount);
                             Pause();
                             break;
+                        case "22":
+                            ImportCsv(ids, titles, hallIds, dates, prices, sold, totals, Capacity, ref count, ref nextId,
+                                      catIds, catNames, catActive, catCount, role);
+                            Pause();
+                            break;
                         case "23":
                             ShowEscapeDemo();
                             Pause();
@@ -295,6 +300,194 @@ namespace Cinema
         static bool IsAdmin(string role)
         {
             return role == RoleAdmin;
+        }
+        static string Unquote(string value)
+        {
+            if (value.Length >= 2 && value[0] == '"' && value[value.Length - 1] == '"')
+            {
+                return value.Substring(1, value.Length - 2).Replace("\"\"", "\"");
+            }
+            return value;
+        }
+
+        // Перше поле першого рядка не число: значить це заголовок
+        static bool IsHeader(string line)
+        {
+            string first = Unquote(line.Split(Separator)[0].Trim());
+            return !int.TryParse(first, out _);
+        }
+
+        static int FindHallByName(string[] catNames, int catCount, string name)
+        {
+            for (int i = 0; i < catCount; i++)
+            {
+                if (string.Equals(catNames[i], name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+        static bool TryParseCsvLine(string line, int[] catIds, string[] catNames, bool[] catActive, int catCount,
+                            out string title, out int hallId, out DateTime date, out double price,
+                            out int soldSeats, out int totalSeats, out string error)
+        {
+            title = ""; hallId = 0; date = DateTime.MinValue; price = 0;
+            soldSeats = 0; totalSeats = 0; error = "";
+
+            string[] parts = line.Split(Separator);
+            if (parts.Length != 7)
+            {
+                error = $"полів {parts.Length} замість 7";
+                return false;
+            }
+            for (int i = 0; i < parts.Length; i++)
+            {
+                parts[i] = Unquote(parts[i].Trim());
+            }
+            if (!int.TryParse(parts[0], out _))
+            {
+                error = $"номер «{parts[0]}» не є числом";
+                return false;
+            }
+            string name = Normalize(parts[1]);
+            if (CheckName(name, 60) != null)
+            {
+                error = $"назва «{parts[1]}» порожня, задовга або має недопустимі символи";
+                return false;
+            }
+            title = name;
+            int hallIndex = FindHallByName(catNames, catCount, Normalize(parts[2]));
+            if (hallIndex == -1)
+            {
+                error = $"зал «{parts[2]}» відсутній у довіднику";
+                return false;
+            }
+            if (!catActive[hallIndex])
+            {
+                error = $"зал «{parts[2]}» вимкнено";
+                return false;
+            }
+            hallId = catIds[hallIndex];
+
+            string[] formats = { "dd.MM.yyyy HH:mm", "d.M.yyyy H:mm", "dd.MM.yyyy", "d.M.yyyy" };
+            if (!DateTime.TryParseExact(parts[3], formats, CultureInfo.InvariantCulture,
+                                        DateTimeStyles.None, out date))
+            {
+                error = $"дата «{parts[3]}» не існує або формат не дд.мм.рррр гг:хх";
+                return false;
+            }
+            string priceText = parts[4].Replace(',', '.');   // Excel може дати кому
+            if (!double.TryParse(priceText, NumberStyles.Float, CultureInfo.InvariantCulture, out price))
+            {
+                error = $"ціна «{parts[4]}» не є числом";
+                return false;
+            }
+            if (!(price >= 1 && price <= 1000))              // так відсіюється і NaN
+            {
+                error = $"ціна {parts[4]} поза межами 1–1000";
+                return false;
+            }
+            if (!int.TryParse(parts[5], out soldSeats))
+            {
+                error = $"«{parts[5]}» (продано) не є цілим числом";
+                return false;
+            }
+            if (!int.TryParse(parts[6], out totalSeats))
+            {
+                error = $"«{parts[6]}» (усього місць) не є цілим числом";
+                return false;
+            }
+            if (totalSeats < 1 || totalSeats > 500)
+            {
+                error = $"усього місць {totalSeats} поза межами 1–500";
+                return false;
+            }
+            if (soldSeats < 0 || soldSeats > totalSeats)
+            {
+                error = $"продано {soldSeats} при {totalSeats} місцях";
+                return false;
+            }
+            return true;
+        }
+        static void ImportCsv(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                      double[] prices, int[] sold, int[] totals,
+                      int capacity, ref int count, ref int nextId,
+                      int[] catIds, string[] catNames, bool[] catActive, int catCount, string role)
+        {
+            if (!RequireAdmin(role))
+            {
+                return;
+            }
+            Console.Write($"Файл для імпорту (Enter — {CsvFile}): ");
+            string fileName = Normalize(Console.ReadLine());
+            if (fileName == "") fileName = CsvFile;
+            string path = PathTo(fileName);
+
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (FileNotFoundException)
+            {
+                Console.WriteLine($"Файл не знайдено: {path}");
+                return;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати файл: {e.Message}");
+                return;
+            }
+
+            string[] errors = new string[lines.Length];   //причини відкинутих рядків 
+            int read = 0;
+            int accepted = 0;
+            int rejected = 0;
+            bool headerChecked = false;
+            bool headerSkipped = false;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0) continue;
+                if (!headerChecked)
+                {
+                    headerChecked = true;
+                    if (IsHeader(lines[i]))
+                    {
+                        headerSkipped = true;
+                        continue;
+                    }
+                }
+                if (count == capacity)
+                {
+                    Console.WriteLine("Сховище заповнене, решту рядків пропущено.");
+                    break;
+                }
+                read++;
+                if (!TryParseCsvLine(lines[i], catIds, catNames, catActive, catCount,
+                                     out string title, out int hallId, out DateTime date,
+                                     out double price, out int soldSeats, out int totalSeats,
+                                     out string error))
+                {
+                    errors[rejected] = $"рядок {i + 1}: {error}";
+                    rejected++;
+                    continue;
+                }
+                AddRecord(ids, titles, hallIds, dates, prices, sold, totals,
+                          capacity, ref count, ref nextId,
+                          title, hallId, date, price, soldSeats, totalSeats);
+                accepted++;
+            }
+
+            Console.WriteLine();
+            if (headerSkipped) Console.WriteLine("Заголовок пропущено.");
+            Console.WriteLine($"Прочитано рядків: {read}");
+            Console.WriteLine($"Прийнято: {accepted}");
+            Console.WriteLine($"Відкинуто: {rejected}");
+            for (int k = 0; k < rejected; k++)
+            {
+                Console.WriteLine("  " + errors[k]);
+            }
         }
 
         //Перевірка прав усередині самої дії.Сховати пункт меню мало
@@ -1026,6 +1219,7 @@ namespace Cinema
             Console.WriteLine("19-зберегти дані у файли");
             if (admin) Console.WriteLine("20-завантажити дані з файлів");
             Console.WriteLine("21-експорт сеансів у CSV");
+            if (admin) Console.WriteLine("22-імпорт сеансів із CSV");
             Console.WriteLine("23-дослід: Escape і CSV");
             Console.WriteLine("0-вийти з облікового запису");
             Console.Write("Ваш вибір: ");
