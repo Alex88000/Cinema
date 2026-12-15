@@ -1,7 +1,8 @@
 ﻿using System;
 using System.Globalization;
-using System.Text;
 using System.IO;
+
+using System.Text;
 
 
 namespace Cinema
@@ -65,27 +66,23 @@ namespace Cinema
                                                UserCapacity, ref userCount, ref nextUserId);
                 if (currentUser == -1)
                 {
-                    if (currentUser == -1)
+                    if (hasUnsavedChanges)
                     {
-                        if (hasUnsavedChanges)
+                        Console.Write("Є незбережені зміни. Зберегти перед виходом? (так/ні): ");
+                        string answer = Console.ReadLine();
+                        if (answer != null && answer.Trim().ToLower() == "так")
                         {
-                            Console.Write("Є незбережені зміни. Зберегти перед виходом? (так/ні): ");
-                            string answer = Console.ReadLine();
-                            if (answer != null && answer.Trim().ToLower() == "так")
-                            {
-                                SaveAll(ids, titles, hallIds, dates, prices, sold, totals, count,
-                                        catIds, catNames, catActive, catCount,
-                                        userIds, logins, hashes, fullNames, roles, userActive, userCount);
-                            }
+                            SaveAll(ids, titles, hallIds, dates, prices, sold, totals, count,
+                                    catIds, catNames, catActive, catCount,
+                                    userIds, logins, hashes, fullNames, roles, userActive, userCount);
                         }
-                        running = false;
-                        Console.WriteLine("До побачення.");
-                        break;
                     }
                     running = false;
                     Console.WriteLine("До побачення.");
                     break;
                 }
+            
+
                 string role = roles[currentUser];   // роль того, хто увійшов
                 bool loggedIn = true;
                 while (loggedIn)
@@ -242,6 +239,14 @@ namespace Cinema
                                 Pause();
                                 break;
                             }
+                        case "21":
+                            ExportCsv(ids, titles, hallIds, dates, prices, sold, totals, count, catIds, catNames, catCount);
+                            Pause();
+                            break;
+                        case "23":
+                            ShowEscapeDemo();
+                            Pause();
+                            break;
 
                         case "0": loggedIn = false; Console.WriteLine("Вихід з облікового запису."); Pause(); break;
                         default:
@@ -252,9 +257,41 @@ namespace Cinema
                 }
             }
         }
+        const string Separator = ";";
+        const string CsvFile = "records.csv";
+        const string CsvHeader = "Номер" + Separator + "Фільм" + Separator + "Зал" + Separator
+                               + "Дата й час" + Separator + "Ціна" + Separator + "Продано"
+                               + Separator + "Усього місць";
+
+        //Значення з роздільником, лапками чи переносом беремо в лапки.
+        //Порядок важливий: спершу подвоюємо внутрішні лапки, потім огортаємо.
+        static string Escape(string value)
+        {
+            if (value == null) return "";
+            bool needQuotes = value.Contains(Separator)
+                           || value.Contains("\"")
+                           || value.Contains("\n")
+                           || value.Contains("\r");
+            if (!needQuotes) return value;
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+
+        static string SessionToCsvLine(int id, string title, string hall, DateTime date,
+                                       double price, int soldSeats, int totalSeats)
+        {
+            return string.Join(Separator,
+                id.ToString(CultureInfo.InvariantCulture),
+                Escape(title),
+                Escape(hall),
+                date.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture),   //формат дати явний
+                price.ToString("F2", CultureInfo.InvariantCulture),                //дробове з крапкою
+                soldSeats.ToString(CultureInfo.InvariantCulture),
+                totalSeats.ToString(CultureInfo.InvariantCulture));
+        }
         static bool hasUnsavedChanges = false;   //є зміни після останнього збереження чи завантаження
         const string RoleAdmin = "адміністратор";
         const string RoleUser = "користувач";
+
         static bool IsAdmin(string role)
         {
             return role == RoleAdmin;
@@ -266,8 +303,6 @@ namespace Cinema
         {
             if (IsAdmin(role))
             {
-                // AddRecord, AddCategoryRecord, AddUserRecord: перед return true;
-                hasUnsavedChanges = true;
                 return true;
             }
             Console.WriteLine("Відмовлено: ця дія доступна лише адміністратору.");
@@ -471,6 +506,63 @@ namespace Cinema
                     Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
                     Pause();
                 }
+            }
+        }
+        static void ExportCsv(int[] ids, string[] titles, int[] hallIds, DateTime[] dates,
+                      double[] prices, int[] sold, int[] totals, int count,
+                      int[] catIds, string[] catNames, int catCount)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє, нічого вивантажувати.");
+                return;
+            }
+            Console.Write($"Файл для експорту (Enter — {CsvFile}): ");
+            string fileName = Normalize(Console.ReadLine());
+            if (fileName == "") fileName = CsvFile;
+            string path = PathTo(fileName);
+
+            string[] lines = new string[count + 1];
+            lines[0] = CsvHeader;
+            for (int i = 0; i < count; i++)
+            {
+                string hall = CategoryName(catIds, catNames, catCount, hallIds[i]);
+                lines[i + 1] = SessionToCsvLine(ids[i], titles[i], hall, dates[i], prices[i], sold[i], totals[i]);
+            }
+            try
+            {
+                File.WriteAllLines(path, lines, Encoding.UTF8);   // UTF-8 із позначкою: Excel правильно покаже кирилицю
+                Console.WriteLine($"Вивантажено сеансів: {count}.");
+                Console.WriteLine($"Файл: {path}");
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося записати: {e.Message}");
+                Console.WriteLine("Можливо, файл відкритий в Excel.");
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                Console.WriteLine($"Немає прав на запис: {e.Message}");
+            }
+        }
+        static void ShowEscapeDemo()
+        {
+            string[] samples = { "Інтерстеллар", "Тіні; забутих предків",
+                         "Екран 15\" Full HD", "Він сказав \"так\"; пішов" };
+            string[] lines = new string[samples.Length + 1];
+            lines[0] = CsvHeader;
+            Console.WriteLine($"{"Було",-30}Стало");
+            Console.WriteLine(new string('-', 62));
+            for (int i = 0; i < samples.Length; i++)
+            {
+                Console.WriteLine($"{samples[i],-30}{Escape(samples[i])}");
+                lines[i + 1] = SessionToCsvLine(i + 1, samples[i], "Малий зал",
+                                                new DateTime(2026, 12, 20, 18, 30, 0), 150, 40, 80);
+            }
+            if (WriteLines("escape-demo.csv", lines))
+            {
+                Console.WriteLine();
+                Console.WriteLine("Файл: " + PathTo("escape-demo.csv"));
             }
         }
 
@@ -895,11 +987,7 @@ namespace Cinema
                     string[] roles, bool[] userActive,
                     int userCapacity, ref int userCount, ref int nextUserId)
         {
-            LoadCategories(catIds, catNames, catActive, catCapacity, ref catCount, ref nextCatId);
-            LoadUsers(userIds, logins, hashes, fullNames, roles, userActive, userCapacity,
-                      ref userCount, ref nextUserId);
-            LoadRecords(ids, titles, hallIds, dates, prices, sold, totals, capacity, ref count, ref nextId,
-                        catIds, catCount);
+           
             bool okCat = LoadCategories(catIds, catNames, catActive, catCapacity, ref catCount, ref nextCatId);
             bool okUsers = LoadUsers(userIds, logins, hashes, fullNames, roles, userActive, userCapacity,
                                      ref userCount, ref nextUserId);
@@ -937,6 +1025,8 @@ namespace Cinema
             Console.WriteLine("18-змінити пароль");
             Console.WriteLine("19-зберегти дані у файли");
             if (admin) Console.WriteLine("20-завантажити дані з файлів");
+            Console.WriteLine("21-експорт сеансів у CSV");
+            Console.WriteLine("23-дослід: Escape і CSV");
             Console.WriteLine("0-вийти з облікового запису");
             Console.Write("Ваш вибір: ");
         }
