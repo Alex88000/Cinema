@@ -419,31 +419,44 @@ namespace Cinema
             {
                 return;
             }
+            int mode = ReadInt("Режим: 1 - додати до наявних, 2 - замінити все сховище: ", 1, 2);
+            bool replace = mode == 2;
+
             Console.Write($"Файл для імпорту (Enter — {CsvFile}): ");
             string fileName = Normalize(Console.ReadLine());
             if (fileName == "") fileName = CsvFile;
             string path = PathTo(fileName);
 
-            string[] lines;
-            try
+            if (replace && count > 0)
             {
-                lines = File.ReadAllLines(path, Encoding.UTF8);
-            }
-            catch (FileNotFoundException)
-            {
-                Console.WriteLine($"Файл не знайдено: {path}");
-                return;
-            }
-            catch (IOException e)
-            {
-                Console.WriteLine($"Не вдалося прочитати файл: {e.Message}");
-                return;
+                Console.Write($"Усі наявні сеанси ({count}) буде замінено. Продовжити? (так/ні): ");
+                string answer = Console.ReadLine();
+                if (answer == null || answer.Trim().ToLower() != "так")
+                {
+                    Console.WriteLine("Скасовано.");
+                    return;
+                }
             }
 
-            string[] errors = new string[lines.Length];   //причини відкинутих рядків 
+            string[] lines = ReadCsvLines(path);
+            if (lines == null)
+            {
+                return;   // повідомлення вже виведено, сховище не чіпали
+            }
+
+            int oldCount = count;
+            int oldNextId = nextId;
+            if (replace)
+            {
+                count = 0;       // файл прочитано успішно, тепер можна починати з порожнього
+                nextId = 1;
+            }
+
+            string[] errors = new string[lines.Length];
             int read = 0;
             int accepted = 0;
             int rejected = 0;
+            int overflow = 0;
             bool headerChecked = false;
             bool headerSkipped = false;
             for (int i = 0; i < lines.Length; i++)
@@ -458,12 +471,12 @@ namespace Cinema
                         continue;
                     }
                 }
+                read++;
                 if (count == capacity)
                 {
-                    Console.WriteLine("Сховище заповнене, решту рядків пропущено.");
-                    break;
+                    overflow++;      // місця немає: рядок не розбираємо, лише рахуємо
+                    continue;
                 }
-                read++;
                 if (!TryParseCsvLine(lines[i], catIds, catNames, catActive, catCount,
                                      out string title, out int hallId, out DateTime date,
                                      out double price, out int soldSeats, out int totalSeats,
@@ -479,7 +492,15 @@ namespace Cinema
                 accepted++;
             }
 
+            if (replace && accepted == 0)
+            {
+                count = oldCount;    // нічого не прийнято: наявні сеанси лишаються
+                nextId = oldNextId;
+                Console.WriteLine("У файлі немає жодного прийнятного рядка: наявні сеанси лишено без змін.");
+            }
+
             Console.WriteLine();
+            Console.WriteLine(replace ? "Режим: заміна сховища." : "Режим: додавання до наявних.");
             if (headerSkipped) Console.WriteLine("Заголовок пропущено.");
             Console.WriteLine($"Прочитано рядків: {read}");
             Console.WriteLine($"Прийнято: {accepted}");
@@ -488,6 +509,67 @@ namespace Cinema
             {
                 Console.WriteLine("  " + errors[k]);
             }
+            if (overflow > 0)
+            {
+                Console.WriteLine($"Не вмістилося (сховище заповнене, максимум {capacity}): {overflow}");
+            }
+        
+
+        Console.WriteLine();
+            if (headerSkipped) Console.WriteLine("Заголовок пропущено.");
+            Console.WriteLine($"Прочитано рядків: {read}");
+            Console.WriteLine($"Прийнято: {accepted}");
+            Console.WriteLine($"Відкинуто: {rejected}");
+            for (int k = 0; k < rejected; k++)
+            {
+                Console.WriteLine("  " + errors[k]);
+            }
+        }
+        static string[] ReadCsvLines(string path)
+        {
+            try
+            {
+                return File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (FileNotFoundException)
+            {
+                Console.WriteLine($"Файл не знайдено: {path}");
+            }
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine($"Папку не знайдено: {Path.GetDirectoryName(path)}");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("Немає прав на читання цього файлу.");
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати файл (можливо, він відкритий в іншій програмі, наприклад Excel): {e.Message}");
+            }
+            return null;
+        }
+
+        static bool WriteCsvLines(string path, string[] lines)
+        {
+            try
+            {
+                File.WriteAllLines(path, lines, Encoding.UTF8);
+                return true;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine($"Папку не знайдено: {Path.GetDirectoryName(path)}");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("Немає прав на запис у цей файл або папку.");
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося записати файл (можливо, він відкритий в Excel): {e.Message}");
+            }
+            return false;
         }
 
         //Перевірка прав усередині самої дії.Сховати пункт меню мало
@@ -722,20 +804,10 @@ namespace Cinema
                 string hall = CategoryName(catIds, catNames, catCount, hallIds[i]);
                 lines[i + 1] = SessionToCsvLine(ids[i], titles[i], hall, dates[i], prices[i], sold[i], totals[i]);
             }
-            try
+            if (WriteCsvLines(path, lines))
             {
-                File.WriteAllLines(path, lines, Encoding.UTF8);   // UTF-8 із позначкою: Excel правильно покаже кирилицю
                 Console.WriteLine($"Вивантажено сеансів: {count}.");
                 Console.WriteLine($"Файл: {path}");
-            }
-            catch (IOException e)
-            {
-                Console.WriteLine($"Не вдалося записати: {e.Message}");
-                Console.WriteLine("Можливо, файл відкритий в Excel.");
-            }
-            catch (UnauthorizedAccessException e)
-            {
-                Console.WriteLine($"Немає прав на запис: {e.Message}");
             }
         }
         static void ShowEscapeDemo()
